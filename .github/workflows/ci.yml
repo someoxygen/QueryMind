@@ -11,7 +11,7 @@ jobs:
         env:
           POSTGRES_PASSWORD: ci-local-password
         ports: ['5432:5432']
-        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 20
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       PGPASSWORD: ci-local-password
       APP_DATABASE_CONNECTION_STRING: Host=localhost;Database=querymind_app;Username=postgres;Password=ci-local-password
@@ -31,6 +31,7 @@ jobs:
           psql -h localhost -U postgres -c "REVOKE ALL ON DATABASE querymind_app FROM PUBLIC"
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d querymind_demo -f infrastructure/database/demo.sql
           dotnet tool restore
+          dotnet restore
           dotnet tool run dotnet-ef database update --project src/QueryMind.Api
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d querymind_app -f infrastructure/database/vector.sql
       - run: dotnet test -c Release
