@@ -1,0 +1,9 @@
+.git
+.env
+.local
+**/bin
+**/obj
+frontend
+tests
+docs
+*.log

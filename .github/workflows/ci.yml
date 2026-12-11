@@ -1,0 +1,52 @@
+name: QueryMind
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: ci-local-password
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      PGPASSWORD: ci-local-password
+      APP_DATABASE_CONNECTION_STRING: Host=localhost;Database=querymind_app;Username=postgres;Password=ci-local-password
+      DEMO_DATABASE_CONNECTION_STRING: Host=localhost;Database=querymind_demo;Username=qm_reader;Password=ci-local-reader
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          createdb -h localhost -U postgres querymind_app
+          createdb -h localhost -U postgres querymind_demo
+          psql -h localhost -U postgres -c "CREATE ROLE qm_reader LOGIN PASSWORD 'ci-local-reader'"
+          psql -h localhost -U postgres -c "REVOKE ALL ON DATABASE querymind_app FROM PUBLIC"
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d querymind_demo -f infrastructure/database/demo.sql
+          dotnet tool restore
+          dotnet tool run dotnet-ef database update --project src/QueryMind.Api
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d querymind_app -f infrastructure/database/vector.sql
+      - run: dotnet test -c Release
+      - run: npm ci && npm run lint && npm run build && npx vitest run src && npm audit --omit=dev --audit-level=high
+        working-directory: frontend
+      - run: |
+          dotnet run -c Release --no-build --project src/QueryMind.Api --no-launch-profile --urls http://127.0.0.1:5080 &
+          npm run dev --prefix frontend &
+          for i in {1..30}; do curl -sf http://127.0.0.1:5080/health && break; sleep 1; done
+          node scripts/smoke.mjs
+          node scripts/mcp-smoke.mjs
+          npm install --prefix .local pg@8
+          QM_TEST_PGPORT=5432 QM_TEST_READER_PASSWORD=ci-local-reader node scripts/evaluate.cjs
+          cd frontend
+          npx playwright install --with-deps chromium
+          npx playwright test e2e
+      - run: docker build -t querymind:ci .
+      - name: Scan tracked files for credential formats
+        run: node scripts/scan.mjs

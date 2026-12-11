@@ -1,0 +1,2 @@
+# Separate credentials and bounded SQL
+The application stores identity and workspace records in a different logical database from commerce. The only runtime demo credential is qm_reader. The gateway rebuilds supported projections from introspected column names and accepts fixed aggregate templates for joins and metrics. Unsupported syntax fails before execution. This trades ad hoc SQL coverage for a smaller review surface until a PostgreSQL AST adapter passes the full security suite.

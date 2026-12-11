@@ -1,0 +1,8 @@
+# Private development connections
+Public deployments expose only the synthetic commerce database. For a private local development host, set ASPNETCORE_ENVIRONMENT=Development, ENABLE_CUSTOM_DATABASE_CONNECTIONS=true and DATA_ENCRYPTION_KEY to a stable base64-encoded random 32-byte key. Keep the key in a secret store. Existing registrations require the original key.
+
+Define PrivateEndpoints in development configuration. Each administrator-defined item has Id, Address, Port, Database and Schema. Address must be an approved public IPv4 literal and the server certificate must validate with this IP in its subject alternative names. This deliberately excludes DNS names, loopback, private ranges, link-local addresses and the application database. No destination comes from the user's connection string. Configure development access only to a PostgreSQL instance you own.
+
+From Databases, select the approved endpoint and supply a dedicated login. The server verifies a nonsuperuser without elevated role flags, memberships, schema creation privileges, ownership or target-table write privileges. AES-GCM protects stored credentials, binding ciphertext to its registration ID. The executor rechecks entitlement and resolves the allowlist on every connection. Private results stay outside cloud AI and MCP.
+
+The private editor accepts unqualified projections, sorting and bounded limits on eligible native fixed-size columns of ordinary tables. Views, inheritance, row-security tables and user-defined types are excluded. Local tests cover destination rejection and isolation from commerce templates. A connection to an actual external server with an IP-valid certificate has not been verified.

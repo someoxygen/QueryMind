@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: querymind-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: APP_DATABASE_CONNECTION_STRING
+        sync: false
+      - key: DEMO_DATABASE_CONNECTION_STRING
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false

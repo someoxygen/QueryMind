@@ -1,0 +1,2 @@
+# QueryMind development
+Read docs/DEVELOPMENT_PROGRESS.md before changing a module. Use .NET 10, strict TypeScript and PostgreSQL. Keep demo and identity credentials separate. Never transmit credentials, user datasets or unapproved models to AI services. Recompile approved query structures before execution. Every workspace route must resolve membership from the authenticated principal. Keep live provider evaluation opt-in. Record verification commands and outstanding acceptance criteria after each phase.

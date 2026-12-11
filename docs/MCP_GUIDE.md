@@ -1,0 +1,8 @@
+# MCP access
+Register and log in through the REST API, select a workspace, and POST /api/v1/workspaces/{id}/mcp/grants with {"allowQuery":false}. The response contains a token displayed once, a grant ID and expiry one hour later. Use that token as Authorization: Bearer when connecting a streamable HTTP client to /mcp. The server checks expiry and membership on each request. Set allowQuery=true only when the client should execute read-only queries or save report definitions. DELETE /api/v1/workspaces/{id}/mcp/grants/{grantId} revokes the grant. QueryMind stores its digest.
+
+The HTTP transport exposes twelve database tools plus six arithmetic utilities. Workspace-scoped saved queries and knowledge use the grant identity. Inspect the commerce glossary resource and sales prompt with resources/list and prompts/list. Every received tool invocation records its name in the workspace audit. No input credential is logged.
+
+For local stdio use `dotnet src/QueryMind.Api/bin/Debug/net10.0/QueryMind.Api.dll --utility`. The stdio process exposes arithmetic, a fixed glossary and a prompt. It has no database tools. The API client starts this fixed assembly, negotiates MCP and discovers tools. The MCP playground shows their input schemas and executes the selected tool.
+
+Run `npx @modelcontextprotocol/inspector` locally, use the inspector's session secret, select stdio with the above executable and arguments, or Streamable HTTP with the scoped bearer token. Never expose the inspector proxy publicly. The automated protocol checks are scripts/mcp-smoke.mjs for HTTP and scripts/smoke.mjs for stdio.
