@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- .NET 10's GitHub Source Link provider rejects this repository's 64-character commit IDs. -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+</Project>
