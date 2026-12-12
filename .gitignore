@@ -1,0 +1,11 @@
+.local/
+.env
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+TestResults/
+*.user
+*.log
+playwright-report/
+test-results/

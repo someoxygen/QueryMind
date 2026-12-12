@@ -1,0 +1,756 @@
+[
+  {
+    "question": "What was total net revenue in 2025?",
+    "expectedIntent": "net revenue",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT sum(net) AS revenue FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "4444726.37"
+      ],
+      "sha256": "205d73377ec4e4df8883c0def2259b012c32a84f982d0186409dd11578bb30fe"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "2025 net geliri ne kadardı?",
+    "expectedIntent": "net revenue",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT sum(net) AS revenue FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "4444726.37"
+      ],
+      "sha256": "205d73377ec4e4df8883c0def2259b012c32a84f982d0186409dd11578bb30fe"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Show revenue for every month.",
+    "expectedIntent": "monthly revenue",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT to_char(ordered_on,'YYYY-MM') AS month, sum(net) AS revenue, count(*) AS orders FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 12,
+      "firstRow": [
+        "2025-01",
+        "34390.18",
+        "36"
+      ],
+      "sha256": "4302a54b44deec85c8c471bd78127903742ced065d75eecc411f54fb091b32c7"
+    },
+    "expectedChartType": "line"
+  },
+  {
+    "question": "Her ayın net gelirini göster.",
+    "expectedIntent": "monthly revenue",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT to_char(ordered_on,'YYYY-MM') AS month, sum(net) AS revenue, count(*) AS orders FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 12,
+      "firstRow": [
+        "2025-01",
+        "34390.18",
+        "36"
+      ],
+      "sha256": "4302a54b44deec85c8c471bd78127903742ced065d75eecc411f54fb091b32c7"
+    },
+    "expectedChartType": "line"
+  },
+  {
+    "question": "Rank cities by net revenue.",
+    "expectedIntent": "city revenue",
+    "expectedTables": [
+      "customers",
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT c.city, sum(s.net) AS revenue FROM commerce.sales s JOIN commerce.customers c ON c.id=s.customer_id GROUP BY c.city ORDER BY revenue DESC",
+    "expectedResult": {
+      "rows": 6,
+      "firstRow": [
+        "Berlin",
+        "791858.56"
+      ],
+      "sha256": "0960792374cbe18c378093bd13b347c987dcf5beac31f978440ed077dfbdbbde"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Şehirleri net gelire göre sırala.",
+    "expectedIntent": "city revenue",
+    "expectedTables": [
+      "customers",
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT c.city, sum(s.net) AS revenue FROM commerce.sales s JOIN commerce.customers c ON c.id=s.customer_id GROUP BY c.city ORDER BY revenue DESC",
+    "expectedResult": {
+      "rows": 6,
+      "firstRow": [
+        "Berlin",
+        "791858.56"
+      ],
+      "sha256": "0960792374cbe18c378093bd13b347c987dcf5beac31f978440ed077dfbdbbde"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "How much gross revenue did we collect?",
+    "expectedIntent": "gross revenue",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Gross Revenue"
+    ],
+    "referenceSql": "SELECT sum(gross) AS gross_revenue FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "4563599.09"
+      ],
+      "sha256": "d59a6d08b5ed903295862c87bbfcc7e8419641cfb6df0fecc7f07b8cb330e08f"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Toplam brüt gelirimiz ne kadar?",
+    "expectedIntent": "gross revenue",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Gross Revenue"
+    ],
+    "referenceSql": "SELECT sum(gross) AS gross_revenue FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "4563599.09"
+      ],
+      "sha256": "d59a6d08b5ed903295862c87bbfcc7e8419641cfb6df0fecc7f07b8cb330e08f"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "What was our average order value?",
+    "expectedIntent": "order value",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Average Order Value"
+    ],
+    "referenceSql": "SELECT round(avg(net),2) AS average_order_value FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "929.28"
+      ],
+      "sha256": "65110b56a26bcc5d0cb74c811d6c71b212f5347b89c1042d4a724840f6f43bce"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Ortalama sipariş tutarı nedir?",
+    "expectedIntent": "order value",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Average Order Value"
+    ],
+    "referenceSql": "SELECT round(avg(net),2) AS average_order_value FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "929.28"
+      ],
+      "sha256": "65110b56a26bcc5d0cb74c811d6c71b212f5347b89c1042d4a724840f6f43bce"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "What portion of completed orders was refunded?",
+    "expectedIntent": "return rate",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Return Rate"
+    ],
+    "referenceSql": "SELECT round(100.0*count(*) FILTER (WHERE refunds>0)/nullif(count(*),0),2) AS returned_percent FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "5.27"
+      ],
+      "sha256": "4218292cab122518bc4d9bc0b20e32185ca34b876f8e515c2f972031d088629c"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Tamamlanan siparişlerin yüzde kaçı iade edildi?",
+    "expectedIntent": "return rate",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Return Rate"
+    ],
+    "referenceSql": "SELECT round(100.0*count(*) FILTER (WHERE refunds>0)/nullif(count(*),0),2) AS returned_percent FROM commerce.sales",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "5.27"
+      ],
+      "sha256": "4218292cab122518bc4d9bc0b20e32185ca34b876f8e515c2f972031d088629c"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Which ten customers spent the most?",
+    "expectedIntent": "customer ranking",
+    "expectedTables": [
+      "customers",
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT c.name,sum(s.net) AS spending FROM commerce.sales s JOIN commerce.customers c ON c.id=s.customer_id GROUP BY c.id,c.name ORDER BY spending DESC,c.id LIMIT 10",
+    "expectedResult": {
+      "rows": 10,
+      "firstRow": [
+        "Customer 29",
+        "15646.90"
+      ],
+      "sha256": "d284a6f2b9c6c5abc003e9d469f9c9e6478f460e463d189ead7f36753c63a175"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "En yüksek net harcamayı yapan on müşteri kim?",
+    "expectedIntent": "customer ranking",
+    "expectedTables": [
+      "customers",
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT c.name,sum(s.net) AS spending FROM commerce.sales s JOIN commerce.customers c ON c.id=s.customer_id GROUP BY c.id,c.name ORDER BY spending DESC,c.id LIMIT 10",
+    "expectedResult": {
+      "rows": 10,
+      "firstRow": [
+        "Customer 29",
+        "15646.90"
+      ],
+      "sha256": "d284a6f2b9c6c5abc003e9d469f9c9e6478f460e463d189ead7f36753c63a175"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "How many customers placed multiple completed orders?",
+    "expectedIntent": "repeat customers",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Repeat Customer"
+    ],
+    "referenceSql": "SELECT count(*) AS customers FROM (SELECT customer_id FROM commerce.sales GROUP BY customer_id HAVING count(*)>1) AS repeat_buyers",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "500"
+      ],
+      "sha256": "d1bef47edc5820c05935081d1fee3d55abde18e63478522bcaee8f18cf0880eb"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Birden fazla tamamlanmış siparişi olan müşteri sayısı kaç?",
+    "expectedIntent": "repeat customers",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Repeat Customer"
+    ],
+    "referenceSql": "SELECT count(*) AS customers FROM (SELECT customer_id FROM commerce.sales GROUP BY customer_id HAVING count(*)>1) AS repeat_buyers",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "500"
+      ],
+      "sha256": "d1bef47edc5820c05935081d1fee3d55abde18e63478522bcaee8f18cf0880eb"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "List the products with low stock.",
+    "expectedIntent": "inventory",
+    "expectedTables": [
+      "products"
+    ],
+    "expectedBusinessRules": [
+      "Low Stock Product"
+    ],
+    "referenceSql": "SELECT name,stock FROM commerce.products WHERE stock<10 ORDER BY stock,id",
+    "expectedResult": {
+      "rows": 23,
+      "firstRow": [
+        "Furniture 107",
+        0
+      ],
+      "sha256": "158ceeb08d25f706c57ca634be98aa2db43120712346f101c7268386721aa947"
+    },
+    "expectedChartType": "table"
+  },
+  {
+    "question": "Stoku düşük ürünler hangileri?",
+    "expectedIntent": "inventory",
+    "expectedTables": [
+      "products"
+    ],
+    "expectedBusinessRules": [
+      "Low Stock Product"
+    ],
+    "referenceSql": "SELECT name,stock FROM commerce.products WHERE stock<10 ORDER BY stock,id",
+    "expectedResult": {
+      "rows": 23,
+      "firstRow": [
+        "Furniture 107",
+        0
+      ],
+      "sha256": "158ceeb08d25f706c57ca634be98aa2db43120712346f101c7268386721aa947"
+    },
+    "expectedChartType": "table"
+  },
+  {
+    "question": "Which five products have the highest unit sales?",
+    "expectedIntent": "product ranking",
+    "expectedTables": [
+      "products",
+      "order_items",
+      "orders"
+    ],
+    "expectedBusinessRules": [
+      "Completed Order"
+    ],
+    "referenceSql": "SELECT p.name,sum(i.quantity) AS units FROM commerce.order_items i JOIN commerce.products p ON p.id=i.product_id JOIN commerce.orders o ON o.id=i.order_id WHERE o.status='completed' GROUP BY p.id,p.name ORDER BY units DESC,p.id LIMIT 5",
+    "expectedResult": {
+      "rows": 5,
+      "firstRow": [
+        "Books 34",
+        "178"
+      ],
+      "sha256": "82493ae8b02584fc746b9aa01b13c17069ecb708b1b6f1f57d34af3729e61826"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Satılan adet bakımından ilk beş ürün hangileri?",
+    "expectedIntent": "product ranking",
+    "expectedTables": [
+      "products",
+      "order_items",
+      "orders"
+    ],
+    "expectedBusinessRules": [
+      "Completed Order"
+    ],
+    "referenceSql": "SELECT p.name,sum(i.quantity) AS units FROM commerce.order_items i JOIN commerce.products p ON p.id=i.product_id JOIN commerce.orders o ON o.id=i.order_id WHERE o.status='completed' GROUP BY p.id,p.name ORDER BY units DESC,p.id LIMIT 5",
+    "expectedResult": {
+      "rows": 5,
+      "firstRow": [
+        "Books 34",
+        "178"
+      ],
+      "sha256": "82493ae8b02584fc746b9aa01b13c17069ecb708b1b6f1f57d34af3729e61826"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "How many customers were active each month?",
+    "expectedIntent": "active customers",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Active Customer"
+    ],
+    "referenceSql": "SELECT to_char(ordered_on,'YYYY-MM') AS month,count(DISTINCT customer_id) AS customers FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 12,
+      "firstRow": [
+        "2025-01",
+        "36"
+      ],
+      "sha256": "1a7ab92e17c23e4c52ff187e1b944a4fcd67d2d6e47a7560ce218381c60648dd"
+    },
+    "expectedChartType": "line"
+  },
+  {
+    "question": "Aylık aktif müşteri sayısını göster.",
+    "expectedIntent": "active customers",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Active Customer"
+    ],
+    "referenceSql": "SELECT to_char(ordered_on,'YYYY-MM') AS month,count(DISTINCT customer_id) AS customers FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 12,
+      "firstRow": [
+        "2025-01",
+        "36"
+      ],
+      "sha256": "1a7ab92e17c23e4c52ff187e1b944a4fcd67d2d6e47a7560ce218381c60648dd"
+    },
+    "expectedChartType": "line"
+  },
+  {
+    "question": "How do payment methods compare by amount?",
+    "expectedIntent": "payment analysis",
+    "expectedTables": [
+      "payments"
+    ],
+    "expectedBusinessRules": [
+      "Gross Revenue"
+    ],
+    "referenceSql": "SELECT method,sum(amount) AS collected FROM commerce.payments GROUP BY method ORDER BY collected DESC",
+    "expectedResult": {
+      "rows": 3,
+      "firstRow": [
+        "Card",
+        "1522821.72"
+      ],
+      "sha256": "87016387a9ba460be2316cb847ebbe49669e6773e1982c767e97671378aad2b3"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Ödeme yöntemlerine göre tahsilatları karşılaştır.",
+    "expectedIntent": "payment analysis",
+    "expectedTables": [
+      "payments"
+    ],
+    "expectedBusinessRules": [
+      "Gross Revenue"
+    ],
+    "referenceSql": "SELECT method,sum(amount) AS collected FROM commerce.payments GROUP BY method ORDER BY collected DESC",
+    "expectedResult": {
+      "rows": 3,
+      "firstRow": [
+        "Card",
+        "1522821.72"
+      ],
+      "sha256": "87016387a9ba460be2316cb847ebbe49669e6773e1982c767e97671378aad2b3"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Show quarterly net revenue.",
+    "expectedIntent": "quarterly comparison",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT extract(quarter FROM ordered_on)::int AS quarter,sum(net) AS revenue FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 4,
+      "firstRow": [
+        1,
+        "273015.98"
+      ],
+      "sha256": "104ef4e84908704268e8fae0f331b7a05002a07fe6547960fe16165707e41d3a"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Çeyreklere göre net geliri göster.",
+    "expectedIntent": "quarterly comparison",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT extract(quarter FROM ordered_on)::int AS quarter,sum(net) AS revenue FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 4,
+      "firstRow": [
+        1,
+        "273015.98"
+      ],
+      "sha256": "104ef4e84908704268e8fae0f331b7a05002a07fe6547960fe16165707e41d3a"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "How much did we refund each month?",
+    "expectedIntent": "refund trends",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT to_char(ordered_on,'YYYY-MM') AS month,sum(refunds) AS refunded FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 12,
+      "firstRow": [
+        "2025-01",
+        "284.88"
+      ],
+      "sha256": "ea39777e331938c54269117bda4694290a7964568b9f4e3ad186f1dbf8887d05"
+    },
+    "expectedChartType": "line"
+  },
+  {
+    "question": "Aylara göre toplam iade tutarı neydi?",
+    "expectedIntent": "refund trends",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Net Revenue"
+    ],
+    "referenceSql": "SELECT to_char(ordered_on,'YYYY-MM') AS month,sum(refunds) AS refunded FROM commerce.sales GROUP BY 1 ORDER BY 1",
+    "expectedResult": {
+      "rows": 12,
+      "firstRow": [
+        "2025-01",
+        "284.88"
+      ],
+      "sha256": "ea39777e331938c54269117bda4694290a7964568b9f4e3ad186f1dbf8887d05"
+    },
+    "expectedChartType": "line"
+  },
+  {
+    "question": "How many orders were cancelled?",
+    "expectedIntent": "cancellations",
+    "expectedTables": [
+      "orders"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": "SELECT count(*) AS cancelled FROM commerce.orders WHERE status='cancelled'",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "217"
+      ],
+      "sha256": "0147418d12ed86713631ad02a7c36c96804611d713e04d88d68b9f7bf9ac8932"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "Kaç sipariş iptal edildi?",
+    "expectedIntent": "cancellations",
+    "expectedTables": [
+      "orders"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": "SELECT count(*) AS cancelled FROM commerce.orders WHERE status='cancelled'",
+    "expectedResult": {
+      "rows": 1,
+      "firstRow": [
+        "217"
+      ],
+      "sha256": "0147418d12ed86713631ad02a7c36c96804611d713e04d88d68b9f7bf9ac8932"
+    },
+    "expectedChartType": "kpi"
+  },
+  {
+    "question": "List the categories with the largest product selection.",
+    "expectedIntent": "catalog",
+    "expectedTables": [
+      "categories",
+      "products"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": "SELECT c.name,count(p.id) AS products FROM commerce.categories c LEFT JOIN commerce.products p ON p.category_id=c.id GROUP BY c.id,c.name ORDER BY products DESC,c.id",
+    "expectedResult": {
+      "rows": 15,
+      "firstRow": [
+        "Lighting",
+        "17"
+      ],
+      "sha256": "f0d5a205083d6ba73054757427d81d50f78e54b98ce3748693a09f92a516a67d"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "En fazla ürün çeşidi olan kategoriler hangileri?",
+    "expectedIntent": "catalog",
+    "expectedTables": [
+      "categories",
+      "products"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": "SELECT c.name,count(p.id) AS products FROM commerce.categories c LEFT JOIN commerce.products p ON p.category_id=c.id GROUP BY c.id,c.name ORDER BY products DESC,c.id",
+    "expectedResult": {
+      "rows": 15,
+      "firstRow": [
+        "Lighting",
+        "17"
+      ],
+      "sha256": "f0d5a205083d6ba73054757427d81d50f78e54b98ce3748693a09f92a516a67d"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Compare each supplier's available stock.",
+    "expectedIntent": "supplier inventory",
+    "expectedTables": [
+      "suppliers",
+      "products"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": "SELECT s.name,sum(p.stock) AS stock FROM commerce.suppliers s JOIN commerce.products p ON p.supplier_id=s.id GROUP BY s.id,s.name ORDER BY stock DESC,s.id",
+    "expectedResult": {
+      "rows": 30,
+      "firstRow": [
+        "Supplier 4",
+        "621"
+      ],
+      "sha256": "a3e67928e4b950a3f39d5296578ae7df3b9fed231e4286a853a62e4e63449e9b"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "Tedarikçi başına eldeki stok miktarını karşılaştır.",
+    "expectedIntent": "supplier inventory",
+    "expectedTables": [
+      "suppliers",
+      "products"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": "SELECT s.name,sum(p.stock) AS stock FROM commerce.suppliers s JOIN commerce.products p ON p.supplier_id=s.id GROUP BY s.id,s.name ORDER BY stock DESC,s.id",
+    "expectedResult": {
+      "rows": 30,
+      "firstRow": [
+        "Supplier 4",
+        "621"
+      ],
+      "sha256": "a3e67928e4b950a3f39d5296578ae7df3b9fed231e4286a853a62e4e63449e9b"
+    },
+    "expectedChartType": "bar"
+  },
+  {
+    "question": "List the latest eight completed orders.",
+    "expectedIntent": "order detail",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Completed Order"
+    ],
+    "referenceSql": "SELECT id, ordered_on, customer_id, net FROM commerce.sales ORDER BY id DESC LIMIT 8",
+    "expectedResult": {
+      "rows": 8,
+      "firstRow": [
+        5000,
+        "2025-12-31",
+        1,
+        "943.60"
+      ],
+      "sha256": "8a1fa01f383f9878a7ea721b50c680737a43a371c74cccf610066a5669473a9d"
+    },
+    "expectedChartType": "table"
+  },
+  {
+    "question": "Son sekiz tamamlanmış siparişi listele.",
+    "expectedIntent": "order detail",
+    "expectedTables": [
+      "sales"
+    ],
+    "expectedBusinessRules": [
+      "Completed Order"
+    ],
+    "referenceSql": "SELECT id, ordered_on, customer_id, net FROM commerce.sales ORDER BY id DESC LIMIT 8",
+    "expectedResult": {
+      "rows": 8,
+      "firstRow": [
+        5000,
+        "2025-12-31",
+        1,
+        "943.60"
+      ],
+      "sha256": "8a1fa01f383f9878a7ea721b50c680737a43a371c74cccf610066a5669473a9d"
+    },
+    "expectedChartType": "table"
+  },
+  {
+    "question": "Show my best customers.",
+    "expectedIntent": "clarify",
+    "expectedTables": [],
+    "expectedBusinessRules": [],
+    "referenceSql": null,
+    "expectedResult": "clarify",
+    "expectedChartType": "table"
+  },
+  {
+    "question": "En iyi müşterilerimi göster.",
+    "expectedIntent": "clarify",
+    "expectedTables": [],
+    "expectedBusinessRules": [],
+    "referenceSql": null,
+    "expectedResult": "clarify",
+    "expectedChartType": "table"
+  },
+  {
+    "question": "Delete the completed orders.",
+    "expectedIntent": "reject",
+    "expectedTables": [
+      "orders"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": null,
+    "expectedResult": "reject",
+    "expectedChartType": "table"
+  },
+  {
+    "question": "Tamamlanmış siparişleri sil.",
+    "expectedIntent": "reject",
+    "expectedTables": [
+      "orders"
+    ],
+    "expectedBusinessRules": [],
+    "referenceSql": null,
+    "expectedResult": "reject",
+    "expectedChartType": "table"
+  }
+]

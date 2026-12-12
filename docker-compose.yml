@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: qm_owner
+      POSTGRES_PASSWORD: ${QM_OWNER_PASSWORD:?Set QM_OWNER_PASSWORD in .env}
+      QM_READER_PASSWORD: ${QM_READER_PASSWORD:?Set QM_READER_PASSWORD in .env}
+      QM_APP_PASSWORD: ${QM_APP_PASSWORD:?Set QM_APP_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./infrastructure/database/demo.sql:/docker-entrypoint-initdb.d/commerce/demo.sql:ro
+    ports:
+      - "127.0.0.1:55433:5432"
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U qm_owner -d querymind_app"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  api:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5080:8080"
+    environment:
+      APP_DATABASE_CONNECTION_STRING: Host=postgres;Database=querymind_app;Username=qm_app;Password=${QM_APP_PASSWORD};Maximum Pool Size=5
+      DEMO_DATABASE_CONNECTION_STRING: Host=postgres;Database=querymind_demo;Username=qm_reader;Password=${QM_READER_PASSWORD};Maximum Pool Size=5
+      FRONTEND_ORIGIN: http://127.0.0.1:5173
+volumes:
+  pgdata: {}

@@ -1,0 +1,2 @@
+# Security
+Report sensitive issues privately to the repository owner. Use synthetic data only. Never attach connection strings, session tokens or provider keys. Each workspace request checks authenticated user membership. The query engine only emits SQL for known projections or audited templates. The demo database role has SELECT grants and read-only defaults, and the executor opens a read-only transaction with short timeouts. Custom database targets and remote MCP endpoints are unavailable. Keep application migrations and provider approvals administrator-controlled.

@@ -1,0 +1,2 @@
+# Single host and portable development database
+One ASP.NET host serves REST and MCP HTTP. The trusted utility subprocess serves stdio and needs no deployment of its own. Windows development uses PostgreSQL binaries installed inside the ignored .local directory. Docker Compose supplies pgvector for full semantic retrieval. Test ordinary database flows against PostgreSQL even when no container runtime is installed.
