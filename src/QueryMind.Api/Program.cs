@@ -160,6 +160,7 @@ scope.MapPost("/query", async (Guid workspaceId, SqlInput input, ClaimsPrincipal
     try { result = await commerce.Execute(input.Sql, ct); }
     catch (WriteApprovalRequiredException) { return await ApprovalRoutes.RequireWriteApproval(db, workspaceId, user.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Sql, ct); }
     db.Add(new Asset { WorkspaceId = workspaceId, Kind = "history", Title = "SQL query", Body = input.Sql }); await db.SaveChangesAsync(ct);
+    await Examples.Remember(db, workspaceId, UserId(user), input.Sql, ct);
     return Results.Ok(result);
 }).RequireRateLimiting("query");
 scope.MapGet("/assets/{kind}", (Guid workspaceId, string kind, Store db, CancellationToken ct) => db.Assets.Where(x => x.WorkspaceId == workspaceId && x.Kind == kind).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct));

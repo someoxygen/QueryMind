@@ -144,6 +144,18 @@ public sealed class AgentIntegration
         Assert.Single((await client.GetFromJsonAsync<JsonElement[]>(path + "/assets/query"))!);
     }
     [DatabaseFact]
+    public async Task SqlTheUserRanBecomesARetrievableExample()
+    {
+        await using var factory = App(10); using var client = factory.CreateClient(); var path = await SignIn(client);
+        var asked = await (await client.PostAsJsonAsync(path + "/ask", new { text = "Inspect the schema and calculate change" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement[]>(path + "/assets/sql-example"))!);
+        (await client.PostAsJsonAsync(path + "/query", new { sql = asked.GetProperty("sql").GetString() + ";" })).EnsureSuccessStatusCode();
+        var example = Assert.Single((await client.GetFromJsonAsync<JsonElement[]>(path + "/assets/sql-example"))!);
+        Assert.Equal("Inspect the schema and calculate change", example.GetProperty("title").GetString());
+        Assert.Equal("SELECT id FROM orders LIMIT 1", example.GetProperty("body").GetString());
+        Assert.NotEmpty((await client.GetFromJsonAsync<JsonElement[]>(path + "/assets/schema-knowledge"))!);
+    }
+    [DatabaseFact]
     public async Task AnyReadRunsDirectlyAndDatabaseErrorsAreReported()
     {
         await using var factory = App(10); using var client = factory.CreateClient(); var path = await SignIn(client);

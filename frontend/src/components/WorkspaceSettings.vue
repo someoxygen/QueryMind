@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Info, Pencil, UserPlus, Users } from "@lucide/vue";
 import { ref, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
 import { api } from "../api";
@@ -36,9 +37,23 @@ onMounted(() => load().catch((e) => (message.value = e.message)));
 </script>
 <template>
   <article>
-    <h2>{{ locale === "tr" ? "Üyeler" : "Workspace members" }}</h2>
-    <p v-for="m in info?.members" :key="m.id">{{ m.email }}</p>
-    <div v-if="info?.owner">
+    <div class="cardhead">
+      <div class="card-title">
+        <span class="card-icon"><Users :size="17" /></span>
+        <h2>{{ locale === "tr" ? "Üyeler" : "Workspace members" }}</h2>
+        <span v-if="info?.members.length" class="count-chip">{{
+          info.members.length
+        }}</span>
+      </div>
+    </div>
+    <ul class="member-list">
+      <li v-for="m in info?.members" :key="m.id">
+        <span class="avatar" aria-hidden="true">{{
+          m.email.slice(0, 1).toUpperCase()
+        }}</span><span>{{ m.email }}</span>
+      </li>
+    </ul>
+    <div v-if="info?.owner" class="settings-forms">
       <form class="inlineform" @submit.prevent="apply('members')">
         <label
           >{{
@@ -47,7 +62,9 @@ onMounted(() => load().catch((e) => (message.value = e.message)));
               : "Registered member email"
           }}<input v-model="email" type="email" required /></label
         ><button class="outline" :disabled="working">
-          {{ locale === "tr" ? "Üye ekle" : "Add member" }}
+          <UserPlus :size="14" />{{
+            locale === "tr" ? "Üye ekle" : "Add member"
+          }}
         </button>
       </form>
       <form class="inlineform" @submit.prevent="apply('rename')">
@@ -55,10 +72,12 @@ onMounted(() => load().catch((e) => (message.value = e.message)));
           >{{ locale === "tr" ? "Çalışma alanı adı" : "Workspace name"
           }}<input v-model="name" required maxlength="80" /></label
         ><button class="outline" :disabled="working">
-          {{ locale === "tr" ? "Kaydet" : "Rename" }}
+          <Pencil :size="14" />{{ locale === "tr" ? "Kaydet" : "Rename" }}
         </button>
       </form>
     </div>
-    <p role="status">{{ message }}</p>
+    <div v-if="message" role="status" class="banner info">
+      <Info :size="16" /><span>{{ message }}</span>
+    </div>
   </article>
 </template>
