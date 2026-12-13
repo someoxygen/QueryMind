@@ -127,3 +127,16 @@ Verification: `dotnet tool run dotnet-ef database update --project src/QueryMind
 Outstanding: a connection's login cannot be edited and a connected database cannot be removed from the interface yet; name resolution is checked on every connection, but a DNS answer could still change between the check and the connect; only PostgreSQL is supported; a user-defined function that itself opens connections (for example through dblink) is not detected; Playwright specs were not run; ADR 0001 still describes the demo-only boundary.
 
 Follow-up (same day): shared read-only servers such as the public RNAcentral database deny the type catalog Npgsql reads when connecting ("permission denied for table pg_proc"); such connections are retried without type loading (built-in types only, other types as text), remembered per server, database and login. For large schemas get_schema returns the table list with column counts when the full schema exceeds AI_MAX_TOOL_RESULT_CHARACTERS (default 8000), and every tool result is cut to that size with a note to the model. Verified: 135 tests passed; RNAcentral (297 tables in rnacen) connected, its overview, schema, relationships and a query returned, and the assistant found rnc_database through get_table_details and proposed SQL in 7.6 s.
+
+## CI repair (2026-12-13)
+
+- **Cause.** The GitHub Actions `verify` job failed in `scripts/smoke.mjs`. The script still expected `DELETE FROM orders` to return 400. Since the write-approval change, the API returns 409 `write_approval_required` with an approval id.
+- **Fix: smoke check.** `smoke.mjs` now checks the 409 approval. It confirms the row count is unchanged, cancels the approval (204), and checks that confirming the cancelled approval returns 404. It still expects 400 for invalid SQL.
+- **Fix: dropped clicks.** The e2e test "anonymous editor requires a session" was flaky. Startup held the busy flag until `/status` answered, so an early navigation click was dropped. Provider status now loads outside `operation()` (`frontend/src/App.vue`).
+- **Local check.** `scripts/test.ps1` runs the same chain as `.github/workflows/ci.yml`. It starts the API on 5080 and Vite on 5173 when they are not running, then stops what it started.
+- **Verification.** `powershell -File scripts/test.ps1` printed "All CI checks passed locally.":
+  - dotnet test: 135 passed.
+  - vitest: 2 passed.
+  - Playwright: 4 passed.
+  - permissions, evaluate, smoke, mcp-smoke and scan all passed.
+- **Outstanding.** The CI run on GitHub must be confirmed after the branch is pushed. Docker build and image scan were not run locally.
