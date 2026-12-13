@@ -29,11 +29,11 @@ public static class ApprovalRoutes
             var approval = await store.Set<Approval>().SingleOrDefaultAsync(a => a.Id == id && a.WorkspaceId == workspaceId && a.UserId == uid, ct);
             if (approval == null || approval.Expires < DateTime.UtcNow) return Results.NotFound();
             if (approval.ResultJson != null) return Results.Content(approval.ResultJson, "application/json");
-            await db.Compile(approval.Sql, ct);
             object result;
-            if (approval.Operation == "execute")
+            // "write" approvals are the only path to qm_writer; they exist only after the read-only run proved the SQL changes something.
+            if (approval.Operation is "execute" or "write")
             {
-                result = await db.Execute(approval.Sql, ct);
+                result = approval.Operation == "write" ? await db.ExecuteApproved(approval.Sql, ct) : await db.Execute(approval.Sql, ct);
                 store.Add(new Asset { WorkspaceId = workspaceId, Kind = "history", Title = approval.Title, Body = approval.Sql });
             }
             else if (approval.Operation is "query" or "report")
@@ -47,5 +47,20 @@ public static class ApprovalRoutes
             await store.SaveChangesAsync(ct); await tx.CommitAsync(ct);
             return Results.Content(approval.ResultJson, "application/json");
         }).RequireRateLimiting("query");
+        // A declined approval is deleted, so it can never be confirmed later.
+        routes.MapPost("/approvals/{id:guid}/cancel", async (Guid workspaceId, Guid id, ClaimsPrincipal user, Store store, CancellationToken ct) =>
+        {
+            var uid = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            var deleted = await store.Set<Approval>().Where(a => a.Id == id && a.WorkspaceId == workspaceId && a.UserId == uid && a.Confirmed == null).ExecuteDeleteAsync(ct);
+            return deleted == 0 ? Results.NotFound() : Results.NoContent();
+        });
+    }
+    // Creates the approval a write needs; the browser shows it in a confirmation dialog.
+    public static async Task<IResult> RequireWriteApproval(Store store, Guid workspaceId, string userId, string sql, CancellationToken ct)
+    {
+        var approval = new Approval { WorkspaceId = workspaceId, UserId = userId, Operation = "write", Title = "SQL write", Sql = sql };
+        store.Add(approval);
+        await store.SaveChangesAsync(ct);
+        return Results.Json(new { code = "write_approval_required", approvalId = approval.Id, sql }, statusCode: 409);
     }
 }

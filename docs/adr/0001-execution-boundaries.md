@@ -1,2 +1,5 @@
 # Separate credentials and bounded SQL
 The application stores identity and workspace records in a different logical database from commerce. The only runtime demo credential is qm_reader. The gateway rebuilds supported projections from introspected column names and accepts fixed aggregate templates for joins and metrics. Unsupported syntax fails before execution. This trades ad hoc SQL coverage for a smaller review surface until a PostgreSQL AST adapter passes the full security suite.
+
+## Superseded for the commerce demo, 2026-12-13
+At the owner's request, the commerce demo accepts any SQL. Every query first runs as qm_reader in a read-only transaction, so PostgreSQL itself refuses any statement that would change data or schema (SQLSTATE 25006) and nothing is changed. Such SQL becomes a write approval: the browser shows it in a confirmation dialog, and only a confirmed approval runs it as qm_writer, which owns the commerce schema and has no other privileges. A declined approval is deleted. Private targets still use the gateway grammar.

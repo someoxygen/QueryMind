@@ -11,5 +11,7 @@ services:
         sync: false
       - key: DEMO_DATABASE_CONNECTION_STRING
         sync: false
+      - key: DEMO_WRITER_DATABASE_CONNECTION_STRING
+        sync: false
       - key: FRONTEND_ORIGIN
         sync: false

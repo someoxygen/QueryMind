@@ -254,3 +254,8 @@ pre { padding: 14px; border-radius: 9px; background: var(--soft); font-size: 13p
   .metricIcon { width: 26px; height: 26px; }
   .metric-label { font-size: 12px; }
 }
+/* Confirmation for SQL that changes data: wider than the form dialog so the statement stays readable. */
+.write-approval { width: min(620px, calc(100% - 32px)); }
+.write-approval pre { max-height: 40dvh; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 0; padding: 12px; border-radius: 9px; background: var(--wash); }
+button.danger { background: #b42318; border-color: #b42318; color: #fff; }
+button.danger:hover:not(:disabled) { background: #912018; }
