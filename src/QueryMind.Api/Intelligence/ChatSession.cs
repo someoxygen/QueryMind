@@ -11,10 +11,10 @@ public sealed class CloudChatFactory(IHttpClientFactory clients) : ICloudChatFac
     {
         if (model.Provider == "GEMINI")
         {
-            var http = new Google.GenAI.Types.HttpOptions { BaseUrl = "https://generativelanguage.googleapis.com", ApiVersion = "v1beta", Timeout = 25000, RetryOptions = new() { Attempts = 1 } };
+            var http = new Google.GenAI.Types.HttpOptions { BaseUrl = "https://generativelanguage.googleapis.com", ApiVersion = "v1beta", Timeout = 60000, RetryOptions = new() { Attempts = 3 } };
             return new Google.GenAI.Client(enterprise: false, apiKey: model.Key, httpOptions: http, clientOptions: new() { HttpClientFactory = () => clients.CreateClient("cloud-chat") }).AsIChatClient(model.Model);
         }
-        var options = new OpenAIClientOptions { Endpoint = model.Endpoint, RetryPolicy = new ClientRetryPolicy(0), NetworkTimeout = TimeSpan.FromSeconds(25), Transport = new HttpClientPipelineTransport(clients.CreateClient("cloud-chat")) };
+        var options = new OpenAIClientOptions { Endpoint = model.Endpoint, RetryPolicy = new ClientRetryPolicy(2), NetworkTimeout = TimeSpan.FromSeconds(60), Transport = new HttpClientPipelineTransport(clients.CreateClient("cloud-chat")) };
         return new OpenAIClient(new ApiKeyCredential(model.Key), options).GetChatClient(model.Model).AsIChatClient();
     }
 }

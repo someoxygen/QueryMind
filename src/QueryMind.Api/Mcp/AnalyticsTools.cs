@@ -28,7 +28,7 @@ public sealed class AnalyticsTools
 public sealed class DataTools
 {
     [McpServerTool(Name = "querymind_get_schema")] public static Task<List<Column>> Schema(CommerceDb db, CancellationToken ct) => db.Schema(ct);
-    [McpServerTool(Name = "querymind_validate_sql")] public static async Task<string> Validate(string sql, CommerceDb db, CancellationToken ct) => Gateway.Compile(sql, await db.Schema(ct));
+    [McpServerTool(Name = "querymind_validate_sql")] public static async Task<string> Validate(string sql, CommerceDb db, CancellationToken ct) => await db.Compile(sql, ct);
 }
 [McpServerPromptType]
 public sealed class Prompts

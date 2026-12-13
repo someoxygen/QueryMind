@@ -6,7 +6,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "reka-ui";
-import { computed, onMounted, ref, watch, defineAsyncComponent } from "vue";
+import { computed, nextTick, onMounted, ref, watch, defineAsyncComponent } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -39,6 +39,7 @@ import {
   Play,
   Globe,
   Menu,
+  MapPin,
   Settings,
   PanelsTopLeft,
 } from "@lucide/vue";
@@ -112,6 +113,8 @@ const groups = [
   },
 ] as const;
 const page = computed(() => String(route.params.page ?? "overview")),
+  menuToggle = ref<HTMLButtonElement>(),
+  navigation = ref<HTMLElement>(),
   menu = ref(false),
   auth = ref(false),
   register = ref(false),
@@ -158,22 +161,15 @@ const cash = (n: number) =>
     currency: "USD",
     maximumFractionDigits: 0,
   }).format(n);
-watch(
-  locale,
-  (v) => {
-    localStorage.setItem("qm-lang", v);
-    document.documentElement.lang = v;
-  },
-  { immediate: true },
-);
-watch(
-  dark,
-  (v) => {
-    document.documentElement.dataset.theme = v ? "dark" : "light";
-    localStorage.setItem("qm-dark", String(v));
-  },
-  { immediate: true },
-);
+async function toggleMenu() {
+  menu.value = !menu.value;
+  if (menu.value) {
+    await nextTick();
+    navigation.value?.querySelector<HTMLButtonElement>("button.active")?.focus();
+  } else {
+    menuToggle.value?.focus();
+  }
+}
 async function operation(fn: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;
@@ -381,15 +377,16 @@ watch(tool, selectTool);
 </script>
 <template>
   <div class="shell">
-    <aside :class="{ visible: menu }">
+    <aside ref="navigation" id="workspace-navigation" :class="{ visible: menu }" @keydown.esc="menu && toggleMenu()">
       <RouterLink class="brand" to="/welcome"
         ><span class="mark"><Layers :size="23" /></span>QueryMind</RouterLink
       >
-      <nav v-for="group in groups" :key="group.title">
+      <nav v-for="group in groups" :key="group.title" :aria-label="t(group.title)">
         <small>{{ t(group.title) }}</small><button
           v-for="[id, icon] in group.items"
           :key="id"
           :class="{ active: page === id }"
+          :aria-current="page === id ? 'page' : undefined"
           @click="nav(id)"
         >
           <component :is="icon" :size="17" />{{ t(id) }}
@@ -397,10 +394,11 @@ watch(tool, selectTool);
       </nav>
       <div class="asideFoot"><ShieldCheck :size="18" />{{ t("free") }}</div>
     </aside>
+    <div v-if="menu" class="menu-shade" aria-hidden="true" @click="toggleMenu"></div>
     <main>
       <header>
         <div class="crumb">
-          <button class="mobile icon" @click="menu = !menu" aria-label="Menu">
+          <button ref="menuToggle" class="mobile icon" @click="toggleMenu" :aria-expanded="menu" aria-controls="workspace-navigation" :aria-label="locale === 'tr' ? 'Menü' : 'Menu'">
             <Menu /></button
           ><PanelLeft :size="16" /><span>{{ t("workspace") }}</span
           ><ChevronRight :size="14" /><strong>{{ t(page) }}</strong>
@@ -422,7 +420,8 @@ watch(tool, selectTool);
         </div>
       </header>
       <section class="content">
-        <div class="heading">
+        <div class="heading" :class="{ 'overview-banner': page === 'overview' }">
+          <div v-if="page === 'overview'" class="contours" aria-hidden="true"></div>
           <div>
             <div class="context">
               <span class="dot"></span>{{ t("demo") }} <span>/</span> PostgreSQL
@@ -459,7 +458,7 @@ watch(tool, selectTool);
               <span class="metricIcon"
                 ><component :is="metricIcons[i]" :size="17"
               /></span>
-              <div>{{ t(label) }}</div>
+              <div class="metric-label">{{ t(label) }}</div>
               <strong>{{
                 i === 1
                   ? Number(overview.totals.rows[0]?.[i]).toLocaleString(locale)
@@ -472,9 +471,10 @@ watch(tool, selectTool);
               <div class="cardhead">
                 <h2>{{ t("trend") }}</h2>
                 <div class="switch">
-                  <button :class="{ selected: !bar }" @click="bar = false">
+                  <button :class="{ selected: !bar }" :aria-pressed="!bar" @click="bar = false">
                     {{ t("line") }}</button><button
                     :class="{ selected: bar }"
+                    :aria-pressed="bar"
                     @click="bar = true"
                   >
                     {{ t("bar") }}
@@ -484,7 +484,7 @@ watch(tool, selectTool);
               <Trend :data="overview.monthly" :bar="bar" :locale="locale" />
             </article>
             <article>
-              <h2>{{ t("location") }}</h2>
+              <div class="cardhead"><h2>{{ t("location") }}</h2><MapPin :size="18" aria-hidden="true" /></div>
               <div
                 v-for="(row, i) in overview.cities.rows"
                 :key="i"
@@ -643,7 +643,7 @@ watch(tool, selectTool);
               {{ step.replaceAll("_", " ") }}
             </li>
           </ol>
-          <p>{{ answer }}</p>
+          <p v-if="answer">{{ answer }}</p>
           <template v-if="approval">
             <pre>{{ sql }}</pre>
             <button class="primary" @click="operation(confirmAction)">
@@ -689,7 +689,7 @@ watch(tool, selectTool);
           >
             <Play :size="14" />MCP
           </button>
-          <pre>{{ output }}</pre>
+          <pre v-if="output">{{ output }}</pre>
         </article>
         <article v-else-if="page === 'usage' && usage">
           <DataGrid :data="usage" :locale="locale" />

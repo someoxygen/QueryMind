@@ -5,6 +5,7 @@ import { LineChart, BarChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import type { Dataset } from "../api";
+import { usePreferences } from "../preferences";
 echarts.use([
   LineChart,
   BarChart,
@@ -14,9 +15,12 @@ echarts.use([
 ]);
 const props = defineProps<{ data: Dataset; bar?: boolean; locale: string }>();
 const el = ref<HTMLElement>();
+const preferences = usePreferences();
 let chart: echarts.ECharts | undefined, observer: ResizeObserver | undefined;
 function draw() {
-  const color = "#e66a39";
+  const styles = getComputedStyle(el.value!);
+  const color = styles.getPropertyValue("--accent").trim();
+  const muted = styles.getPropertyValue("--muted").trim();
   chart?.setOption(
     {
       animation: false,
@@ -35,17 +39,17 @@ function draw() {
         ),
         axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { color: "#848982", fontSize: 11 },
+        axisLabel: { color: muted, fontSize: 11 },
       },
       yAxis: {
         type: "value",
         splitNumber: 4,
         axisLabel: {
-          color: "#848982",
+          color: muted,
           formatter: (v: number) =>
             Intl.NumberFormat(props.locale, { notation: "compact" }).format(v),
         },
-        splitLine: { lineStyle: { color: "#acb2a330", type: "dashed" } },
+        splitLine: { lineStyle: { color: styles.getPropertyValue("--border").trim(), type: "dashed" } },
       },
       series: [
         {
@@ -57,8 +61,8 @@ function draw() {
           lineStyle: { width: 3 },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: "#f4a57288" },
-              { offset: 1, color: "#f4a57208" },
+              { offset: 0, color: "#9482ef77" },
+              { offset: 1, color: "#9482ef05" },
             ]),
           },
         },
@@ -73,7 +77,7 @@ onMounted(() => {
   observer.observe(el.value!);
   draw();
 });
-watch(() => [props.data, props.bar, props.locale], draw);
+watch(() => [props.data, props.bar, props.locale, preferences.dark], draw, { flush: "post" });
 onBeforeUnmount(() => {
   observer?.disconnect();
   chart?.dispose();

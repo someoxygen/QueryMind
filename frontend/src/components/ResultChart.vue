@@ -5,10 +5,10 @@ import { BarChart, LineChart, PieChart, ScatterChart } from "echarts/charts";
 import {
   GridComponent,
   TooltipComponent,
-  LegendComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import type { Dataset } from "../api";
+import { usePreferences } from "../preferences";
 import { chartTypes, type ChartType } from "../charts";
 echarts.use([
   BarChart,
@@ -17,11 +17,11 @@ echarts.use([
   ScatterChart,
   GridComponent,
   TooltipComponent,
-  LegendComponent,
   CanvasRenderer,
 ]);
 const props = defineProps<{ data: Dataset; type: ChartType }>(),
   el = ref<HTMLElement>();
+const preferences = usePreferences();
 let chart: echarts.ECharts | undefined, observer: ResizeObserver | undefined;
 function draw() {
   const { data, type } = props;
@@ -34,7 +34,8 @@ function draw() {
     values = rows.map((r) => Number(r[1]));
   const base = {
     animation: false,
-    color: ["#cf704a", "#6e9685", "#b0996d", "#948ba0", "#637da1", "#a66c72"],
+    color: ["#8776db", "#3da586", "#598bcc", "#d39957", "#be70a5", "#8a9857"],
+    textStyle: { color: getComputedStyle(el.value!).getPropertyValue("--muted").trim() },
     tooltip: { renderMode: "richText" },
   };
   if (type === "pie" || type === "donut") {
@@ -100,7 +101,7 @@ onMounted(() => {
   observer.observe(el.value!);
   draw();
 });
-watch(() => [props.data, props.type], draw);
+watch(() => [props.data, props.type, preferences.dark], draw, { flush: "post" });
 onBeforeUnmount(() => {
   observer?.disconnect();
   chart?.dispose();
