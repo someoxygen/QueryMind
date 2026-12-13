@@ -26,7 +26,7 @@ public sealed class WorkspaceTools
     public static async Task<Guid> Report(string title, string sql, ToolAccess access, CommerceDb db, Store store, CancellationToken ct)
     {
         if (!access.CanExecute || title.Length is 0 or > 120) throw new ArgumentException("report_denied");
-        Gateway.Compile(sql, await db.Schema(ct));
+        await db.Compile(sql, ct);
         var report = new Asset { WorkspaceId = access.Workspace, Kind = "report", Title = title, Body = sql };
         store.Add(report); await store.SaveChangesAsync(ct); return report.Id;
     }

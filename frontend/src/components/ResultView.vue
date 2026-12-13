@@ -44,7 +44,4 @@ watch(
   align-items: center;
   gap: 10px;
 }
-.kpi-number {
-  font-size: 32px;
-}
 </style>

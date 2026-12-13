@@ -29,7 +29,7 @@ public static class ApprovalRoutes
             var approval = await store.Set<Approval>().SingleOrDefaultAsync(a => a.Id == id && a.WorkspaceId == workspaceId && a.UserId == uid, ct);
             if (approval == null || approval.Expires < DateTime.UtcNow) return Results.NotFound();
             if (approval.ResultJson != null) return Results.Content(approval.ResultJson, "application/json");
-            Gateway.Compile(approval.Sql, await db.Schema(ct));
+            await db.Compile(approval.Sql, ct);
             object result;
             if (approval.Operation == "execute")
             {

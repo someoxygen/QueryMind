@@ -28,6 +28,19 @@ public sealed class AgentIntegration
             var question = list.First(m => m.Role == ChatRole.User).Text;
             if (question == "simulate temporary failure" && provider == "GEMINI") throw new HttpRequestException("fixture", null, System.Net.HttpStatusCode.ServiceUnavailable);
             if (question == "simulate authentication failure" && provider == "GEMINI") throw new HttpRequestException("fixture", null, System.Net.HttpStatusCode.Unauthorized);
+            if (question == "recover from rejected sql")
+            {
+                var turn = list.Count(m => m.Role == ChatRole.Assistant);
+                ChatMessage step = turn switch
+                {
+                    0 => new(ChatRole.Assistant, [new FunctionCallContent("v", "validate_sql", new Dictionary<string, object?> { { "sql", "SELECT count(*) FROM orders WHERE ordered_on > now() - interval '1 year'" } })]),
+                    1 when list.Last().Contents.OfType<FunctionResultContent>().Single().Result?.ToString()?.Contains("sql_rejected") == true =>
+                        new(ChatRole.Assistant, "```json\n{\"answer\":\"Orders\",\"sql\":\"SELECT * FROM orders WHERE id = 1 OR 1 = 1\"}\n```"),
+                    2 => new(ChatRole.Assistant, "{\"answer\":\"Orders from the last year\",\"sql\":\"SELECT id FROM orders WHERE id > 0 AND id IS NOT NULL ORDER BY id DESC LIMIT 5\"}"),
+                    _ => new(ChatRole.Assistant, "unexpected")
+                };
+                return Task.FromResult(new ChatResponse(step) { Usage = new UsageDetails { TotalTokenCount = 5 } });
+            }
             if (question == "save after approval") return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("save", "save_query", new Dictionary<string, object?> { { "title", "Approved query" }, { "sql", "SELECT id FROM orders LIMIT 1" } })])));
             var toolResults = list.Where(m => m.Role == ChatRole.Tool).ToList();
             ChatMessage reply = toolResults.Count switch
@@ -100,6 +113,16 @@ public sealed class AgentIntegration
         Assert.False(failed.IsSuccessStatusCode);
         var usage = await client.GetFromJsonAsync<JsonElement[]>(path + "/usage");
         Assert.Equal(3, usage!.Count(x => x.GetProperty("provider").GetString() == "GROQ"));
+    }
+    [DatabaseFact]
+    public async Task RejectedSqlIsReturnedToTheModelForCorrection()
+    {
+        await using var factory = App(20); using var client = factory.CreateClient(); var path = await SignIn(client);
+        var response = await client.PostAsJsonAsync(path + "/ask", new { text = "recover from rejected sql" }); response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("GEMINI", body.GetProperty("provider").GetString());
+        Assert.Equal("SELECT id FROM orders WHERE id > 0 AND id IS NOT NULL ORDER BY id DESC LIMIT 5", body.GetProperty("sql").GetString());
+        Assert.Contains("sql_correction", body.GetProperty("steps").EnumerateArray().Select(x => x.GetString()));
     }
     [DatabaseFact]
     public async Task SaveProposalRequiresConfirmationAndIsIdempotent()

@@ -1,42 +1,9 @@
-using System.Text.RegularExpressions;
 using Npgsql;
 
 namespace QueryMind.Commerce;
 
 public sealed record Result(string[] Columns, List<object?[]> Rows);
 public sealed record Column(string Table, string Name, string Type);
-public static partial class Gateway
-{
-    public const string Monthly = "SELECT to_char(ordered_on,'YYYY-MM') AS month, sum(net) AS revenue, count(*) AS orders FROM commerce.sales GROUP BY 1 ORDER BY 1";
-    public const string Totals = "SELECT sum(net) AS revenue, count(*) AS orders, round(avg(net),2) AS average, sum(refunds) AS refunds FROM commerce.sales";
-    public const string Cities = "SELECT c.city, sum(s.net) AS revenue FROM commerce.sales s JOIN commerce.customers c ON c.id=s.customer_id GROUP BY c.city ORDER BY revenue DESC";
-    public const string Recent = "SELECT id, ordered_on, customer_id, net FROM commerce.sales ORDER BY id DESC LIMIT 8";
-    public static readonly string[] Templates = AnalysisTemplates.Queries.Append(Totals).Distinct().ToArray();
-    [GeneratedRegex(@"\ASELECT\s+(?<cols>\*|[a-z_][a-z_0-9]*(?:\s*,\s*[a-z_][a-z_0-9]*)*)\s+FROM\s+(?:commerce\.)?(?<table>[a-z_][a-z_0-9]*)(?:\s+ORDER\s+BY\s+(?<sort>[a-z_][a-z_0-9]*)(?:\s+(?<dir>ASC|DESC))?)?(?:\s+LIMIT\s+(?<limit>[0-9]{1,4}))?\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
-    private static partial Regex Projection();
-    public static string Compile(string sql, IReadOnlyList<Column> schema, bool allowTemplates = true, string targetSchema = "commerce")
-    {
-        if (string.IsNullOrWhiteSpace(sql) || sql.Length > 12000) throw new ArgumentException("sql_rejected");
-        sql = sql.Trim();
-        if (sql.EndsWith(';')) sql = sql[..^1].TrimEnd();
-        var fixedQuery = Templates.FirstOrDefault(t => t == sql);
-        if (allowTemplates && fixedQuery != null) return fixedQuery;
-        var m = Projection().Match(sql);
-        if (!m.Success) throw new ArgumentException("sql_rejected");
-        string Value(string key) => m.Groups[key].Value.ToLowerInvariant();
-        var table = Value("table");
-        var available = schema.Where(c => c.Table == table).Select(c => c.Name).ToArray();
-        var fields = Value("cols") == "*" ? available : Value("cols").Split(',', StringSplitOptions.TrimEntries);
-        var sort = Value("sort");
-        if (fields.Length == 0 || fields.Length > 32 || fields.Any(f => !available.Contains(f)) || sort.Length > 0 && !available.Contains(sort))
-            throw new ArgumentException("unknown_field");
-        var limit = int.TryParse(Value("limit"), out var n) ? Math.Min(1000, n) : 100;
-        var order = sort.Length == 0 ? "" : $" ORDER BY \"{sort}\" {(Value("dir") == "desc" ? "DESC" : "ASC")}";
-        static string Quote(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
-        if (!Regex.IsMatch(targetSchema, @"\A[a-z][a-z0-9_]{0,62}\z", RegexOptions.CultureInvariant)) throw new ArgumentException("invalid_schema");
-        return $"SELECT {string.Join(", ", fields.Select(Quote))} FROM {targetSchema}.{Quote(table)}{order} LIMIT {limit}";
-    }
-}
 public sealed class CommerceDb(IConfiguration config)
 {
     private static readonly SemaphoreSlim Slots = new(5);
@@ -60,6 +27,15 @@ public sealed class CommerceDb(IConfiguration config)
     }
     public async Task<Result> Relationships(CancellationToken ct)
     {
+        var result = new Result(["table", "column", "target", "key"], []);
+        foreach (var r in await Relations(ct)) result.Rows.Add([r.Table, r.Column, r.Target, r.Key]);
+        return result;
+    }
+    // Compiles against the live schema and foreign keys, which bound the joins the gateway accepts.
+    public async Task<string> Compile(string sql, CancellationToken ct) => Gateway.Compile(sql, await Schema(ct), relations: await Relations(ct));
+    private static readonly Relation[] ViewRelations = [new("sales", "id", "orders", "id"), new("sales", "customer_id", "customers", "id")];
+    public async Task<List<Relation>> Relations(CancellationToken ct)
+    {
         const string sql = """
             SELECT c.relname,a.attname,p.relname,b.attname
             FROM pg_catalog.pg_constraint k
@@ -73,9 +49,11 @@ public sealed class CommerceDb(IConfiguration config)
         await db.OpenAsync(ct);
         await using var cmd = new NpgsqlCommand(sql, db);
         await using var reader = await cmd.ExecuteReaderAsync(ct);
-        var result = new Result(["table", "column", "target", "key"], []);
-        while (await reader.ReadAsync(ct)) result.Rows.Add([reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)]);
-        return result;
+        var relations = new List<Relation>();
+        while (await reader.ReadAsync(ct)) relations.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+        // Views carry no constraints; commerce.sales passes orders.id and orders.customer_id through unchanged (infrastructure/database/demo.sql).
+        relations.AddRange(ViewRelations);
+        return relations;
     }
     public async Task<Result> Execute(string sql, CancellationToken ct)
         => await Run(sql, false, ct);
@@ -86,7 +64,7 @@ public sealed class CommerceDb(IConfiguration config)
         if (!await Slots.WaitAsync(TimeSpan.FromSeconds(2), ct)) throw new ArgumentException("database_busy");
         try
         {
-            var validated = Gateway.Compile(sql, await Schema(ct));
+            var validated = await Compile(sql, ct);
             await using var db = OpenTarget();
             await db.OpenAsync(ct);
             await using var tx = await db.BeginTransactionAsync(ct);

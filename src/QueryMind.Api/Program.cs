@@ -151,7 +151,7 @@ scope.MapGet("/assets/{kind}", (Guid workspaceId, string kind, Store db, Cancell
 scope.MapPost("/assets/{kind}", async (Guid workspaceId, string kind, AssetInput input, Store db, CommerceDb commerce, CancellationToken ct) =>
 {
     if (kind is not ("report" or "query" or "knowledge") || string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 120 || string.IsNullOrWhiteSpace(input.Body) || input.Body.Length > 12000) return Results.BadRequest();
-    if (kind != "knowledge") Gateway.Compile(input.Body, await commerce.Schema(ct));
+    if (kind != "knowledge") await commerce.Compile(input.Body, ct);
     var item = new Asset { WorkspaceId = workspaceId, Kind = kind, Title = input.Title.Trim(), Body = input.Body };
     await using var tx = await db.Database.BeginTransactionAsync(ct);
     if (kind == "knowledge")

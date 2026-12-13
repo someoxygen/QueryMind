@@ -79,6 +79,14 @@ const en = {
     "Free AI is unavailable. You can still use the SQL editor.",
   free_quota_exhausted: "The free quota has been reached.",
   service_unavailable: "The service is unavailable.",
+  unsupported_query:
+    "This question could not be expressed with the supported read-only query rules. Try a simpler or more specific question.",
+  invalid_output: "The AI response could not be read. Please try again.",
+  step_limit:
+    "The AI could not finish within the step limit. Try a more specific question.",
+  context_limit: "The conversation is too long. Start a new question.",
+  provider_request_rejected:
+    "The AI provider rejected the request. Check the API key and model settings.",
   security: "Read-only connection",
 };
 const tr: typeof en = {
@@ -162,6 +170,14 @@ const tr: typeof en = {
     "Ücretsiz AI kullanılamıyor. SQL editörünü kullanabilirsiniz.",
   free_quota_exhausted: "Ücretsiz kota doldu.",
   service_unavailable: "Servise ulaşılamıyor.",
+  unsupported_query:
+    "Bu soru desteklenen salt okunur sorgu kurallarıyla ifade edilemedi. Daha basit veya daha net bir soru deneyin.",
+  invalid_output: "AI yanıtı okunamadı. Lütfen tekrar deneyin.",
+  step_limit:
+    "AI adım sınırı içinde sonuca ulaşamadı. Soruyu daha net sorun.",
+  context_limit: "Konuşma çok uzadı. Yeni bir soru başlatın.",
+  provider_request_rejected:
+    "AI sağlayıcısı isteği reddetti. API anahtarını ve model ayarlarını kontrol edin.",
   security: "Salt okunur bağlantı",
 };
 export const i18n = createI18n({
