@@ -9,7 +9,8 @@ namespace QueryMind.Mcp;
 [McpServerResourceType]
 public sealed class WorkspaceResources
 {
-    private static void Check(string connectionId) { if (connectionId != "commerce") throw new ArgumentException("unknown_connection"); }
+    // "commerce" names the demo database and "current" the workspace's database, whichever it is.
+    private static void Check(string connectionId) { if (connectionId is not ("commerce" or "current")) throw new ArgumentException("unknown_connection"); }
     [McpServerResource(UriTemplate = "querymind://connections/{connectionId}/schema")]
     public static async Task<string> Schema(string connectionId, CommerceDb db, CancellationToken ct) { Check(connectionId); return JsonSerializer.Serialize(await db.Schema(ct)); }
     [McpServerResource(UriTemplate = "querymind://connections/{connectionId}/tables")]

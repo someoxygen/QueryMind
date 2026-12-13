@@ -33,13 +33,14 @@ public static class KnowledgeIngestion
     {
         var schema = await commerce.Schema(ct);
         var relations = await commerce.Relations(ct);
+        var prefix = (await commerce.Source(ct)).Schema + ".";
         await using var tx = await store.Database.BeginTransactionAsync(ct);
         await store.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({workspaceId.ToString()},1))", ct);
         var old = await store.Assets.Where(x => x.WorkspaceId == workspaceId && x.Kind == "schema-knowledge").ToListAsync(ct);
         var names = new HashSet<string>();
         foreach (var table in schema.GroupBy(c => c.Table))
         {
-            var title = "commerce." + table.Key;
+            var title = prefix + table.Key;
             string Column(Column c) => c.Name + " (" + c.Type + (relations.FirstOrDefault(r => r.Table == table.Key && r.Column == c.Name) is { } r ? " → " + r.Target + "." + r.Key : "") + ")";
             var referencedBy = relations.Where(r => r.Target == table.Key).Select(r => r.Table + "." + r.Column).ToArray();
             var body = title + ": " + string.Join(", ", table.Select(Column)) + (referencedBy.Length > 0 ? "; referenced by " + string.Join(", ", referencedBy) : "");

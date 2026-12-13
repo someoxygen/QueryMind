@@ -38,7 +38,7 @@ builder.Services.AddScoped<ToolAccess>();
 builder.Services.AddAuthentication().AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, McpAuthentication>("ScopedMcp", null);
 builder.Services.AddAuthorizationBuilder().AddPolicy("Mcp", p => p.AddAuthenticationSchemes("ScopedMcp").RequireAuthenticatedUser());
 builder.Services.AddScoped<CommerceDb>();
-builder.Services.AddScoped<PrivateTargets>();
+builder.Services.AddScoped<UserDatabases>();
 builder.Services.AddScoped<Knowledge>();
 builder.Services.AddHostedService<RetentionWorker>();
 builder.Services.AddHostedService<IndexWorker>();
@@ -69,7 +69,7 @@ var app = builder.Build();
 app.UseExceptionHandler(error => error.Run(async ctx =>
 {
     var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-    ctx.Response.StatusCode = ex switch { QuotaException => 429, ArgumentException or Npgsql.PostgresException => 400, WriteApprovalRequiredException => 409, _ => 503 };
+    ctx.Response.StatusCode = ex switch { QuotaException => 429, ArgumentException or Npgsql.PostgresException => 400, WriteApprovalRequiredException => 409, Npgsql.NpgsqlException => 502, _ => 503 };
     // SQL is user-written, so PostgreSQL's own message is the useful answer; internal codes are short snake_case words.
     await ctx.Response.WriteAsJsonAsync(new
     {
@@ -78,11 +78,13 @@ app.UseExceptionHandler(error => error.Run(async ctx =>
             QuotaException => "free_quota_exhausted",
             Npgsql.PostgresException => "database_error",
             WriteApprovalRequiredException => "write_requires_approval",
+            Npgsql.NpgsqlException => "database_unreachable",
             ArgumentException a when System.Text.RegularExpressions.Regex.IsMatch(a.Message, "^[a-z_]{3,40}$") => a.Message,
             ArgumentException => "invalid_request",
             _ => "service_unavailable"
         },
-        detail = ex is Npgsql.PostgresException p ? p.MessageText : null
+        // A connected database reports its own connection problems (refused, timeout, TLS); the messages carry no secrets.
+        detail = ex is Npgsql.PostgresException p ? p.MessageText : ex is Npgsql.NpgsqlException n ? (n.InnerException?.Message ?? n.Message) : null
     });
 }));
 app.UseCors();
@@ -118,7 +120,22 @@ work.AddEndpointFilter(async (ctx, next) =>
     var uid = UserId(http.User);
     return await db.Users.AnyAsync(u => u.Id == uid && (u.LockoutEnd == null || u.LockoutEnd <= DateTimeOffset.UtcNow), http.RequestAborted) ? await next(ctx) : Results.Forbid();
 });
-work.MapGet("/", (Store db, ClaimsPrincipal u, CancellationToken ct) => { var uid = UserId(u); return db.Workspaces.Where(w => w.Members.Any(m => m.UserId == uid)).Select(w => new { w.Id, w.Name }).ToListAsync(ct); });
+work.MapGet("/", async (Store db, ClaimsPrincipal u, CancellationToken ct) =>
+{
+    var uid = UserId(u);
+    var spaces = await db.Workspaces.Where(w => w.Members.Any(m => m.UserId == uid)).Select(w => new { w.Id, w.Name }).ToListAsync(ct);
+    var ids = spaces.Select(w => w.Id).ToList();
+    var databases = await db.Set<TargetRegistration>().Where(t => ids.Contains(t.WorkspaceId)).ToDictionaryAsync(t => t.WorkspaceId, ct);
+    return spaces.Select(w => new { w.Id, w.Name, database = databases.TryGetValue(w.Id, out var t) ? UserDatabases.Describe(t) : null });
+});
+// Connecting a database creates a workspace for it; workspaces created without one keep using the demo database.
+work.MapGet("/databases/status", (UserDatabases databases) => new { enabled = databases.Enabled });
+work.MapPost("/databases/probe", async (DatabaseInput input, UserDatabases databases, CancellationToken ct) =>
+{
+    var (version, schemas) = await databases.Probe(input, ct);
+    return new { version, schemas };
+}).RequireRateLimiting("query");
+work.MapPost("/databases", async (DatabaseInput input, ClaimsPrincipal u, UserDatabases databases, CancellationToken ct) => Results.Ok(await databases.Create(UserId(u), input, ct))).RequireRateLimiting("query");
 work.MapPost("/", async (NameInput input, Store db, ClaimsPrincipal u, CancellationToken ct) =>
 {
     if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 80) return Results.BadRequest();
@@ -141,18 +158,10 @@ scope.MapPost("/schema/refresh", KnowledgeIngestion.RefreshSchema);
 scope.MapGrants();
 scope.MapJobs();
 scope.MapApprovals();
-scope.MapGet("/connections", async (Guid workspaceId, PrivateTargets targets, Store db, CancellationToken ct) => new
-{
-    enabled = targets.Enabled,
-    endpoints = targets.Endpoints().Select(e => e.Id),
-    targets = targets.Enabled ? await db.Set<TargetRegistration>().Where(x => x.WorkspaceId == workspaceId).Select(x => new { x.Id, x.Name, x.Endpoint }).ToListAsync(ct) : []
-});
-scope.MapPost("/connections", (Guid workspaceId, TargetInput input, PrivateTargets targets, CancellationToken ct) => targets.Register(workspaceId, input, ct));
-scope.MapGet("/connections/{id:guid}/schema", (Guid workspaceId, Guid id, PrivateTargets targets, CancellationToken ct) => targets.Read(workspaceId, id, null, ct));
-scope.MapPost("/connections/{id:guid}/query", (Guid workspaceId, Guid id, SqlInput input, PrivateTargets targets, CancellationToken ct) => targets.Read(workspaceId, id, input.Sql, ct)).RequireRateLimiting("query");
+scope.MapGet("/database", (CommerceDb db, CancellationToken ct) => db.Summary(ct));
 scope.MapManagement();
 scope.MapGet("/relationships", (CommerceDb db, CancellationToken ct) => db.Relationships(ct));
-scope.MapGet("/templates", () => Gateway.Templates);
+scope.MapGet("/templates", async (CommerceDb db, CancellationToken ct) => (await db.Source(ct)).Demo ? Gateway.Templates : Array.Empty<string>());
 scope.MapPost("/explain", (SqlInput input, CommerceDb db, CancellationToken ct) => db.Explain(input.Sql, ct)).RequireRateLimiting("query");
 scope.MapPost("/query", async (Guid workspaceId, SqlInput input, ClaimsPrincipal user, CommerceDb commerce, Store db, CancellationToken ct) =>
 {

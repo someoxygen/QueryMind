@@ -63,7 +63,7 @@ public sealed class AgentIntegration
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
         public void Dispose() { }
     }
-    private static WebApplicationFactory<Program> App(int limit)
+    private static WebApplicationFactory<Program> App(int limit, Dictionary<string, string?>? extra = null)
     {
         return new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
@@ -85,6 +85,7 @@ public sealed class AgentIntegration
                 ["AI_MAX_USER_REQUESTS_PER_DAY"] = limit.ToString(),
                 ["AI_MAX_GLOBAL_REQUESTS_PER_DAY"] = "10000"
             }));
+            if (extra != null) host.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(extra));
             host.ConfigureServices(s => s.AddSingleton<ICloudChatFactory, FixtureFactory>());
         });
     }
@@ -203,5 +204,78 @@ public sealed class AgentIntegration
         Assert.Equal(1, updated.GetProperty("affectedRows").GetInt32());
 
         (await Confirm(await Pending("DROP TABLE " + table))).EnsureSuccessStatusCode();
+    }
+    private static Dictionary<string, string?> Connections(bool allowPrivate) => new()
+    {
+        ["ENABLE_CUSTOM_DATABASE_CONNECTIONS"] = "true",
+        ["DATA_ENCRYPTION_KEY"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
+        ["CUSTOM_DATABASE_ALLOW_PRIVATE_HOSTS"] = allowPrivate ? "true" : "false"
+    };
+    private static object Login(string connectionString, string? schema = "commerce", string? database = null)
+    {
+        var c = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        return new { name = "Connected demo", host = c.Host, port = c.Port, database = database ?? c.Database, username = c.Username, password = c.Password, schema, sslMode = "Prefer" };
+    }
+    // The local demo database stands in for a user's database, connected with a login that can write (qm_writer owns commerce).
+    [WriterFact]
+    public async Task ConnectedDatabaseDrivesEveryScreenAndKeepsChangesBehindConfirmation()
+    {
+        await using var factory = App(10, Connections(true)); using var client = factory.CreateClient(); await SignIn(client);
+        var login = Login(Environment.GetEnvironmentVariable("DEMO_WRITER_DATABASE_CONNECTION_STRING")!);
+        var probe = await (await client.PostAsJsonAsync("/api/v1/workspaces/databases/probe", login)).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(probe.GetProperty("schemas").EnumerateArray(), s => s.GetProperty("name").GetString() == "commerce");
+        var created = await client.PostAsJsonAsync("/api/v1/workspaces/databases", login);
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var listed = await client.GetFromJsonAsync<JsonElement[]>("/api/v1/workspaces/");
+        Assert.Equal("commerce", listed!.Single(w => w.GetProperty("id").GetGuid() == id).GetProperty("database").GetProperty("schema").GetString());
+        Assert.Contains(listed!, w => w.GetProperty("database").ValueKind == JsonValueKind.Null);
+        var path = "/api/v1/workspaces/" + id;
+
+        var summary = await client.GetFromJsonAsync<JsonElement>(path + "/database");
+        Assert.False(summary.GetProperty("demo").GetBoolean());
+        Assert.Contains(summary.GetProperty("tables").EnumerateArray(), t => t.GetProperty("name").GetString() == "orders");
+        Assert.Contains(await client.GetFromJsonAsync<JsonElement[]>(path + "/schema") ?? [], c => c.GetProperty("table").GetString() == "orders");
+        Assert.Empty(await client.GetFromJsonAsync<string[]>(path + "/templates") ?? ["x"]);
+        (await client.PostAsJsonAsync(path + "/query", new { sql = "SELECT count(*) FROM orders" })).EnsureSuccessStatusCode();
+
+        var table = "qm_probe_" + Guid.NewGuid().ToString("N")[..12];
+        async Task<JsonElement> Pending(string sql)
+        {
+            var response = await client.PostAsJsonAsync(path + "/query", new { sql });
+            Assert.True(response.StatusCode == System.Net.HttpStatusCode.Conflict, sql + ": " + await response.Content.ReadAsStringAsync());
+            return await response.Content.ReadFromJsonAsync<JsonElement>();
+        }
+        async Task<int> Count() => (await (await client.PostAsJsonAsync(path + "/query", new { sql = "SELECT count(*) FROM " + table })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("rows")[0][0].GetInt32();
+        Task<HttpResponseMessage> Confirm(JsonElement pending) => client.PostAsJsonAsync(path + "/approvals/" + pending.GetProperty("approvalId").GetGuid() + "/confirm", new { });
+        (await Confirm(await Pending("CREATE TABLE " + table + " (id int); INSERT INTO " + table + " VALUES (1), (2)"))).EnsureSuccessStatusCode();
+        Assert.Equal(2, await Count());
+        // This login can write, so SQL that could leave or loosen the read-only transaction needs confirmation too.
+        await Pending("COMMIT; DELETE FROM " + table);
+        await Pending("SELECT set_config('default_transaction_read_only', 'off', false)");
+        await Pending("delete from " + table);
+        Assert.Equal(2, await Count());
+        // The demo workspace is untouched by the connected one: its history does not contain the connected database's queries.
+        var demo = listed!.First(w => w.GetProperty("database").ValueKind == JsonValueKind.Null).GetProperty("id").GetGuid();
+        var demoHistory = await client.GetFromJsonAsync<JsonElement[]>("/api/v1/workspaces/" + demo + "/assets/history");
+        Assert.DoesNotContain(demoHistory!, h => h.GetProperty("body").GetString()!.Contains(table));
+        (await Confirm(await Pending("DROP TABLE " + table))).EnsureSuccessStatusCode();
+    }
+    [DatabaseFact]
+    public async Task ConnectionsCannotReachTheApplicationDatabaseOrPrivateHostsWhenNotAllowed()
+    {
+        var app = Environment.GetEnvironmentVariable("APP_DATABASE_CONNECTION_STRING")!;
+        await using (var factory = App(10, Connections(true)))
+        {
+            using var client = factory.CreateClient(); await SignIn(client);
+            var response = await client.PostAsJsonAsync("/api/v1/workspaces/databases/probe", Login(app, null));
+            Assert.Equal("app_database_blocked", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        }
+        await using (var factory = App(10, Connections(false)))
+        {
+            using var client = factory.CreateClient(); await SignIn(client);
+            var response = await client.PostAsJsonAsync("/api/v1/workspaces/databases/probe", Login(app, null, "anything"));
+            Assert.Equal("private_host_blocked", (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+        }
     }
 }

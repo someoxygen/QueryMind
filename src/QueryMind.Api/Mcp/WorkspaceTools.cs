@@ -8,7 +8,7 @@ namespace QueryMind.Mcp;
 [McpServerToolType]
 public sealed class WorkspaceTools
 {
-    [McpServerTool(Name = "querymind_list_connections")] public static string[] Connections() => ["commerce"];
+    [McpServerTool(Name = "querymind_list_connections")] public static async Task<string[]> Connections(CommerceDb db, CancellationToken ct) => [(await db.Source(ct)).Demo ? "commerce" : "current"];
     [McpServerTool(Name = "querymind_list_tables")] public static async Task<string[]> Tables(CommerceDb db, CancellationToken ct) => (await db.Schema(ct)).Select(c => c.Table).Distinct().ToArray();
     [McpServerTool(Name = "querymind_describe_table")] public static async Task<List<Column>> Describe(string table, CommerceDb db, CancellationToken ct) => (await db.Schema(ct)).Where(c => c.Table == table).ToList();
     [McpServerTool(Name = "querymind_get_relationships")] public static Task<Result> Relationships(CommerceDb db, CancellationToken ct) => db.Relationships(ct);

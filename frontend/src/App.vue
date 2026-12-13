@@ -64,6 +64,7 @@ import {
   FileUp,
   Braces,
   Terminal,
+  Plug,
 } from "@lucide/vue";
 import {
   api,
@@ -72,6 +73,7 @@ import {
   csv,
   agentStream,
   type Asset,
+  type DatabaseSummary,
   type Dataset,
   type Overview,
   type Workspace,
@@ -93,6 +95,9 @@ const WorkspaceSettings = defineAsyncComponent(
   () => import("./components/WorkspaceSettings.vue"),
 );
 const Boards = defineAsyncComponent(() => import("./components/Boards.vue"));
+const DatabaseOverview = defineAsyncComponent(
+  () => import("./components/DatabaseOverview.vue"),
+);
 import ResultView from "./components/ResultView.vue";
 import DataGrid from "./components/DataGrid.vue";
 import AgentRun, { type AgentStep } from "./components/AgentRun.vue";
@@ -177,7 +182,20 @@ const sql = ref("SELECT * FROM commerce.orders ORDER BY id DESC LIMIT 25"),
   output = ref(""),
   usage = ref<Dataset>(),
   providers = ref<string[]>([]);
-const isAdmin = ref(false);
+const isAdmin = ref(false),
+  dbSummary = ref<DatabaseSummary>();
+// The selected workspace decides the database: its connected one, or the demo when it has none.
+const current = computed(() =>
+    workspaces.value.find((w) => w.id === wid.value),
+  ),
+  connected = computed(() => Boolean(current.value?.database));
+const starterSql = () =>
+  connected.value
+    ? "SELECT table_name, table_type FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY 1"
+    : "SELECT * FROM commerce.orders ORDER BY id DESC LIMIT 25";
+watch(wid, (id) => {
+  if (id) localStorage.setItem("qm-workspace", id);
+});
 const path = () => "/workspaces/" + wid.value;
 const names = computed(() =>
   [...new Set(schema.value.map((c) => c.table))].filter((n) =>
@@ -229,6 +247,10 @@ async function load() {
   assets.value = [];
   output.value = "";
   search.value = "";
+  if (page.value === "overview" && signed.value && connected.value) {
+    dbSummary.value = await api<DatabaseSummary>(path() + "/database");
+    return;
+  }
   if (page.value === "overview") {
     overview.value = await cache.fetchQuery({
       queryKey: ["public-commerce-overview"],
@@ -291,7 +313,11 @@ async function login() {
       await api("/workspaces/", { name: "Commerce workspace" }),
     ];
   isAdmin.value = (await api<{ admin: boolean }>("/me")).admin;
-  wid.value = workspaces.value[0]!.id;
+  const remembered = localStorage.getItem("qm-workspace");
+  wid.value =
+    workspaces.value.find((w) => w.id === remembered)?.id ??
+    workspaces.value[0]!.id;
+  sql.value = starterSql();
   signed.value = true;
   auth.value = false;
   await load();
@@ -320,8 +346,22 @@ async function changeWorkspace() {
   result.value = undefined;
   answer.value = "";
   citations.value = [];
-  sql.value = "SELECT * FROM commerce.orders LIMIT 25";
+  dbSummary.value = undefined;
+  sql.value = starterSql();
   await load();
+}
+async function selectWorkspace(id: string) {
+  wid.value = id;
+  await changeWorkspace();
+}
+// A newly connected database gets its own workspace, which becomes the selected one.
+async function databaseConnected(w: Workspace) {
+  workspaces.value.push(w);
+  await selectWorkspace(w.id);
+  notice.value =
+    locale.value === "tr"
+      ? w.name + " bağlandı. Bütün ekranlar artık bu veritabanını kullanıyor."
+      : w.name + " is connected. Every screen now uses this database.";
 }
 async function submitDialog() {
   if (dialog.value === "workspace") {
@@ -568,31 +608,77 @@ watch(tool, selectTool);
             /></span>
             <div>
               <div class="context">
-                <span class="dot"></span>{{ t("demo") }}
-                <span>/</span> PostgreSQL
+                <span class="dot"></span
+                >{{
+                  signed && current?.database
+                    ? current.database.name
+                    : t("demo")
+                }}
+                <span>/</span> PostgreSQL{{
+                  signed && current?.database
+                    ? " · " + current.database.schema
+                    : ""
+                }}
               </div>
               <h1>{{ page === "overview" ? t("title") : t(page) }}</h1>
-              <p v-if="page === 'overview'">{{ t("description") }}</p>
+              <p v-if="page === 'overview'">
+                {{
+                  signed && connected
+                    ? locale === "tr"
+                      ? current!.database!.database +
+                        " veritabanının tabloları, boyutu ve yapısı."
+                      : "Tables, size and structure of " +
+                        current!.database!.database +
+                        "."
+                    : t("description")
+                }}
+              </p>
               <p v-else-if="te('sub_' + page)" class="page-sub">
                 {{ t("sub_" + page) }}
               </p>
             </div>
           </div>
-          <div v-if="page === 'overview'" class="period">
+          <div
+            v-if="page === 'overview' && !(signed && connected)"
+            class="period"
+          >
             <CalendarDays :size="16" />{{ t("period") }}
           </div>
         </div>
         <div v-if="signed" class="workspacebar flex-wrap">
           <span class="workspace-label"
-            ><Layers :size="15" aria-hidden="true" />{{ t("workspace") }}</span
+            ><Database :size="15" aria-hidden="true" />{{
+              locale === "tr" ? "Veritabanı" : "Database"
+            }}</span
           ><select
             aria-label="Workspace"
             v-model="wid"
             @change="operation(changeWorkspace)"
           >
             <option v-for="w in workspaces" :key="w.id" :value="w.id">
-              {{ w.name }}
+              {{
+                w.name +
+                " · " +
+                (w.database
+                  ? w.database.database + "/" + w.database.schema
+                  : "Demo")
+              }}
             </option></select
+          ><span
+            class="source-badge"
+            :class="{ demo: !connected }"
+            :title="
+              current?.database
+                ? current.database.host + ':' + current.database.port
+                : t('demo')
+            "
+            >{{
+              connected ? (locale === "tr" ? "Bağlı" : "Connected") : "Demo"
+            }}</span
+          ><button class="ghost" @click="nav('databases')">
+            <Plug :size="15" />{{
+              locale === "tr" ? "Veritabanı bağla" : "Connect database"
+            }}</button
           ><button class="ghost" @click="showDialog('workspace')">
             <Plus :size="15" />{{ t("create") }}
           </button>
@@ -611,7 +697,14 @@ watch(tool, selectTool);
             t("loading")
           }}</span>
         </div>
-        <template v-if="page === 'overview' && overview">
+        <DatabaseOverview
+          v-if="page === 'overview' && signed && connected && dbSummary"
+          :data="dbSummary"
+          :locale="locale"
+        />
+        <template
+          v-else-if="page === 'overview' && !(signed && connected) && overview"
+        >
           <div class="metrics">
             <article
               v-for="(label, i) in ['revenue', 'orders', 'average', 'refunds']"
@@ -704,6 +797,7 @@ watch(tool, selectTool);
                 </div>
               </div>
               <select
+                v-if="templates.length"
                 class="template-select"
                 aria-label="SQL templates"
                 @change="sql = ($event.target as HTMLSelectElement).value"
@@ -763,6 +857,9 @@ watch(tool, selectTool);
           v-else-if="page === 'databases' && wid"
           :key="wid"
           :wid="wid"
+          :workspaces="workspaces"
+          @select="(id) => operation(() => selectWorkspace(id))"
+          @connected="(w) => operation(() => databaseConnected(w))"
         /><WorkspaceSettings
           @renamed="
             (name) => {
@@ -784,7 +881,7 @@ watch(tool, selectTool);
               <div class="card-title">
                 <span class="card-icon"><Database :size="17" /></span>
                 <div>
-                  <h2>commerce</h2>
+                  <h2>{{ current?.database?.schema ?? "commerce" }}</h2>
                   <small
                     >{{ names.length }}
                     {{ locale === "tr" ? "tablo" : "tables" }}</small
