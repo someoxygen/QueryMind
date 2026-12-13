@@ -89,3 +89,26 @@ At the owner's request the commerce demo no longer limits SQL to the gateway gra
 Verification: after `node scripts/local-db.cjs` and loading `scripts/env.ps1`, `dotnet test -c Release` passed 101 tests (new: any CTE/subquery read runs directly, database errors are reported, writes need confirmation, nothing runs before confirmation, cancelled approvals cannot be confirmed, `COMMIT;` inside SQL cannot let `qm_reader` write, assistant `execute_sql` produces a write approval). In `frontend`, `npm run lint`, `npm run build` and `npx vitest run src` passed (run from `C:\...`; a lowercase drive letter makes Vitest load twice). Live opt-in check with `gemini-3.5-flash-lite`: a window-function read (4.9 s) ran directly; a CREATE TABLE + INSERT returned 409, the table did not exist before confirmation and had one row after it; a DELETE returned 409, was cancelled, could not be confirmed afterwards and left the row in place. Demo row counts remained 5000 orders and 15000 order lines.
 
 Outstanding: Playwright was not rerun and has no case for the confirmation dialog; `scripts/permissions.cjs` asserts seed row counts, which approved writes can change.
+
+## Retrieval with Gemini embeddings, schema context, example memory and stored values, 2026-12-13
+
+- Embeddings use `gemini-embedding-001` (768 dimensions) through the OpenAI-compatible Gemini endpoint, in batches of up to 32 inputs, counted against the Gemini quota under their own model window. Failures fall back to full-text retrieval.
+- Schema RAG: `KnowledgeIngestion.SyncSchema` stores one `schema-knowledge` asset per `commerce` table (columns, types, foreign keys, inbound references) before each question. The assistant receives the matching tables first, then the rest within a 6000-character budget.
+- Example memory: when a user runs SQL that the assistant proposed (`/query` or a confirmed approval), `Examples.Remember` stores the question and SQL as a `sql-example` asset. Examples are used only when the question embedding is within `AI_RAG_EXAMPLE_MAX_DISTANCE` (default 0.15; measured: paraphrase 0.077, different questions on the same tables 0.23–0.35).
+- Value hints: distinct values of text columns (up to 100 values of up to 60 characters, cached for 10 minutes and cleared after approved writes) are matched locally against the question with Turkish-insensitive folding, so "İstanbul" resolves to the stored `Istanbul`. No values are embedded.
+- Value lists: for the chosen tables, columns with at most `AI_RAG_MAX_COLUMN_VALUES` (12) values are listed in the prompt, for example order statuses. This sends those values to the chat provider; set `AI_RAG_SHARE_COLUMN_VALUES=false` to stop it.
+- Glossary entries remain the only citations.
+
+Verification: `dotnet test -c Release` passed 110 tests (new: value-hint folding and matching, schema sync, a run SQL becomes a retrievable example, batched embedding calls). Live opt-in check with Gemini on a Release build: "İstanbul" (4.3 s, `Istanbul`), cancelled orders from Ankara (4.1 s, `status = cancelled`), card payments (1.7 s, `Card`), distinct customers in the last year (1.9 s) and a paraphrase (1.7 s) each needed one `validate_sql` step, and every proposed SQL ran.
+
+Outstanding: Cloudflare Workers AI fallback for embeddings is not implemented; the example threshold is calibrated on five questions only; Playwright was not rerun.
+
+## Interface refresh, 2026-12-13
+
+- The assistant steps are a timeline (`AgentRun.vue`) with readable step names, durations, provider and tool chips and a running, done or failed status; the answer is a card with inline code and a copyable SQL block.
+- Every other page uses the same card language: page icon and subtitle (`sub_*` i18n keys), card titles with icon tiles and count chips, banners for errors, notices and loading, empty states, accordion lists with dates and SQL previews, a schema grid with column types, a two-pane MCP playground, stat tiles and member rows in settings and administration, and checkable report cards for dashboards. Dark-theme colours were added for the overview metric icons.
+- No API, routing or data logic changed; button names, headings and labels used by the Playwright specs are unchanged.
+
+Verification: in `frontend`, `npm run lint`, `npm run build` and `npx vitest run src` passed. A Playwright script repeating the `workspace.spec.ts` flow (register, run SQL, save a report, build a dashboard) against a local API and Vite server passed and captured every page in both themes without console errors.
+
+Outstanding: `npx playwright test` itself was not run (it targets port 5173); the mobile layout was not checked visually.

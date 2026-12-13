@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import {
+  Cpu,
+  ScrollText,
+  ShieldCheck,
+  TriangleAlert,
+  Users,
+} from "@lucide/vue";
 import { ref, onMounted } from "vue";
 import { api } from "../api";
 import { useI18n } from "vue-i18n";
@@ -37,74 +44,111 @@ async function change(path: string, enabled: boolean) {
 </script>
 <template>
   <article>
-    <h2>{{ locale === "tr" ? "Yönetim" : "Administration" }}</h2>
-    <p v-if="error">{{ error }}</p>
-    <dl v-if="summary">
-      <template
+    <div class="cardhead">
+      <div class="card-title">
+        <span class="card-icon"><ShieldCheck :size="17" /></span>
+        <h2>{{ locale === "tr" ? "Yönetim" : "Administration" }}</h2>
+      </div>
+    </div>
+    <div v-if="error" role="alert" class="banner error">
+      <TriangleAlert :size="16" /><span>{{ error }}</span>
+    </div>
+    <dl v-if="summary" class="stat-grid">
+      <div
         v-for="k in ['users', 'workspaces', 'requests', 'tokens'] as const"
         :key="k"
-        ><dt>{{ k }}</dt>
-        <dd>{{ summary[k] }}</dd></template
+        class="stat"
       >
+        <dt>{{ k }}</dt>
+        <dd>{{ summary[k] }}</dd>
+      </div>
     </dl>
-    <details>
-      <summary>{{ locale === "tr" ? "Kullanıcılar" : "Users" }}</summary>
-      <p v-for="u in users" :key="u.id">
-        {{ u.email }}
-        <button
-          @click="
-            change(
-              '/admin/users/' + u.id + '/lock',
-              !u.lockoutEnd || Date.parse(u.lockoutEnd) <= Date.now(),
-            )
-          "
-        >
-          {{
-            u.lockoutEnd && Date.parse(u.lockoutEnd) > Date.now()
-              ? locale === "tr"
-                ? "Kilidi aç"
-                : "Unlock"
-              : locale === "tr"
-                ? "Kilitle"
-                : "Lock"
-          }}
-        </button>
-      </p>
-    </details>
-    <details v-if="summary">
-      <summary>
-        {{ locale === "tr" ? "Onaylı modeller" : "Approved models" }}
-      </summary>
-      <p v-if="!summary.models.length">
-        {{ locale === "tr" ? "Onaylı model yok" : "No approved models" }}
-      </p>
-      <p v-for="m in summary.models" :key="m.provider">
-        {{ m.model }}
-        <button
-          @click="
-            change(
-              '/admin/providers/' + m.provider,
-              summary.disabled.includes(m.provider),
-            )
-          "
-        >
-          {{
-            summary.disabled.includes(m.provider)
-              ? locale === "tr"
-                ? "Etkinleştir"
-                : "Enable"
-              : locale === "tr"
-                ? "Devre dışı bırak"
-                : "Disable"
-          }}
-        </button>
-      </p>
-    </details>
-    <details>
-      <summary>{{ locale === "tr" ? "Olaylar" : "Audit events" }}</summary>
-      <p v-for="(e, i) in events" :key="i">
-        {{ e.title }} · {{ new Date(e.createdAt).toLocaleString(locale) }}
-      </p>
-    </details>
+    <div class="asset-list">
+      <details class="asset">
+        <summary>
+          <Users :size="15" /><span class="asset-title">{{
+            locale === "tr" ? "Kullanıcılar" : "Users"
+          }}</span
+          ><span class="count-chip">{{ users.length }}</span>
+        </summary>
+        <ul class="member-list">
+          <li v-for="u in users" :key="u.id">
+            <span class="avatar" aria-hidden="true">{{
+              u.email.slice(0, 1).toUpperCase()
+            }}</span><span>{{ u.email }}</span>
+            <button
+              @click="
+                change(
+                  '/admin/users/' + u.id + '/lock',
+                  !u.lockoutEnd || Date.parse(u.lockoutEnd) <= Date.now(),
+                )
+              "
+            >
+              {{
+                u.lockoutEnd && Date.parse(u.lockoutEnd) > Date.now()
+                  ? locale === "tr"
+                    ? "Kilidi aç"
+                    : "Unlock"
+                  : locale === "tr"
+                    ? "Kilitle"
+                    : "Lock"
+              }}
+            </button>
+          </li>
+        </ul>
+      </details>
+      <details v-if="summary" class="asset">
+        <summary>
+          <Cpu :size="15" /><span class="asset-title">{{
+            locale === "tr" ? "Onaylı modeller" : "Approved models"
+          }}</span
+          ><span class="count-chip">{{ summary.models.length }}</span>
+        </summary>
+        <p v-if="!summary.models.length">
+          {{ locale === "tr" ? "Onaylı model yok" : "No approved models" }}
+        </p>
+        <ul class="member-list">
+          <li v-for="m in summary.models" :key="m.provider">
+            <span
+              class="status-pill"
+              :class="summary.disabled.includes(m.provider) ? 'off' : 'ok'"
+              >{{ m.provider }}</span><code>{{ m.model }}</code>
+            <button
+              @click="
+                change(
+                  '/admin/providers/' + m.provider,
+                  summary.disabled.includes(m.provider),
+                )
+              "
+            >
+              {{
+                summary.disabled.includes(m.provider)
+                  ? locale === "tr"
+                    ? "Etkinleştir"
+                    : "Enable"
+                  : locale === "tr"
+                    ? "Devre dışı bırak"
+                    : "Disable"
+              }}
+            </button>
+          </li>
+        </ul>
+      </details>
+      <details class="asset">
+        <summary>
+          <ScrollText :size="15" /><span class="asset-title">{{
+            locale === "tr" ? "Olaylar" : "Audit events"
+          }}</span
+          ><span class="count-chip">{{ events.length }}</span>
+        </summary>
+        <ul class="event-list">
+          <li v-for="(e, i) in events" :key="i">
+            <span>{{ e.title }}</span><time>{{
+              new Date(e.createdAt).toLocaleString(locale)
+            }}</time>
+          </li>
+        </ul>
+      </details>
+    </div>
   </article>
 </template>

@@ -1,5 +1,19 @@
 import { createI18n } from "vue-i18n";
 const en = {
+  sub_assistant:
+    "Ask in plain language; the assistant writes and checks the SQL for you.",
+  sub_sql:
+    "Write any PostgreSQL. Reads run directly, changes wait for your confirmation.",
+  sub_databases: "Connected data sources for this workspace.",
+  sub_schema: "Tables, columns and how they relate.",
+  sub_history: "Queries you ran recently.",
+  sub_query: "Queries you saved for later.",
+  sub_dashboards: "Combine saved reports into one view.",
+  sub_report: "Saved reports that can feed dashboards.",
+  sub_knowledge: "Business definitions and documents the assistant can cite.",
+  sub_mcp: "Try the analytics tools exposed over MCP.",
+  sub_usage: "AI requests and token use in this workspace.",
+  sub_settings: "Members, name and administration.",
   databases: "Databases",
   chart_table: "Table",
   chart_bar: "Bar",
@@ -104,6 +118,20 @@ const en = {
   security: "Changes require your confirmation",
 };
 const tr: typeof en = {
+  sub_assistant:
+    "Sorunuzu günlük dille yazın; asistan SQL'i yazıp sizin için doğrular.",
+  sub_sql:
+    "Her türlü PostgreSQL yazın. Okumalar hemen çalışır, değişiklikler onayınızı bekler.",
+  sub_databases: "Bu çalışma alanına bağlı veri kaynakları.",
+  sub_schema: "Tablolar, kolonlar ve aralarındaki ilişkiler.",
+  sub_history: "Son çalıştırdığınız sorgular.",
+  sub_query: "Sonra kullanmak için kaydettiğiniz sorgular.",
+  sub_dashboards: "Kayıtlı raporları tek bir görünümde birleştirin.",
+  sub_report: "Panolarda kullanılabilecek kayıtlı raporlar.",
+  sub_knowledge: "Asistanın kaynak gösterebileceği iş tanımları ve belgeler.",
+  sub_mcp: "MCP üzerinden sunulan analiz araçlarını deneyin.",
+  sub_usage: "Bu çalışma alanındaki AI istekleri ve token kullanımı.",
+  sub_settings: "Üyeler, ad ve yönetim.",
   databases: "Veritabanları",
   chart_table: "Tablo",
   chart_bar: "Sütun",
@@ -200,8 +228,7 @@ const tr: typeof en = {
   unsupported_query:
     "AI, PostgreSQL'in kabul ettiği bir SQL üretemedi. Daha basit veya daha net bir soru deneyin.",
   invalid_output: "AI yanıtı okunamadı. Lütfen tekrar deneyin.",
-  step_limit:
-    "AI adım sınırı içinde sonuca ulaşamadı. Soruyu daha net sorun.",
+  step_limit: "AI adım sınırı içinde sonuca ulaşamadı. Soruyu daha net sorun.",
   context_limit: "Konuşma çok uzadı. Yeni bir soru başlatın.",
   provider_request_rejected:
     "AI sağlayıcısı isteği reddetti. API anahtarını ve model ayarlarını kontrol edin.",

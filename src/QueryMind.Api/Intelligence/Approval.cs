@@ -35,6 +35,7 @@ public static class ApprovalRoutes
             {
                 result = approval.Operation == "write" ? await db.ExecuteApproved(approval.Sql, ct) : await db.Execute(approval.Sql, ct);
                 store.Add(new Asset { WorkspaceId = workspaceId, Kind = "history", Title = approval.Title, Body = approval.Sql });
+                await Examples.Remember(store, workspaceId, uid!, approval.Sql, ct);
             }
             else if (approval.Operation is "query" or "report")
             {

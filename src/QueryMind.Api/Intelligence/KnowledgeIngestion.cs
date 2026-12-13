@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using QueryMind.Commerce;
 using QueryMind.Data;
@@ -25,7 +24,15 @@ public static class KnowledgeIngestion
     }
     public static async Task<IResult> RefreshSchema(Guid workspaceId, Store store, CommerceDb commerce, CancellationToken ct)
     {
+        var (tables, columns) = await SyncSchema(workspaceId, store, commerce, ct);
+        return Results.Ok(new { tables, columns });
+    }
+    // One description per table with column types and foreign keys in both directions. Unchanged descriptions keep their
+    // embeddings; changed ones are replaced, which removes their stale embeddings through the cascade.
+    public static async Task<(int Tables, int Columns)> SyncSchema(Guid workspaceId, Store store, CommerceDb commerce, CancellationToken ct)
+    {
         var schema = await commerce.Schema(ct);
+        var relations = await commerce.Relations(ct);
         await using var tx = await store.Database.BeginTransactionAsync(ct);
         await store.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({workspaceId.ToString()},1))", ct);
         var old = await store.Assets.Where(x => x.WorkspaceId == workspaceId && x.Kind == "schema-knowledge").ToListAsync(ct);
@@ -33,7 +40,9 @@ public static class KnowledgeIngestion
         foreach (var table in schema.GroupBy(c => c.Table))
         {
             var title = "commerce." + table.Key;
-            var body = title + " — " + string.Join(", ", table.Select(c => c.Name + " (" + c.Type + ")"));
+            string Column(Column c) => c.Name + " (" + c.Type + (relations.FirstOrDefault(r => r.Table == table.Key && r.Column == c.Name) is { } r ? " → " + r.Target + "." + r.Key : "") + ")";
+            var referencedBy = relations.Where(r => r.Target == table.Key).Select(r => r.Table + "." + r.Column).ToArray();
+            var body = title + ": " + string.Join(", ", table.Select(Column)) + (referencedBy.Length > 0 ? "; referenced by " + string.Join(", ", referencedBy) : "");
             names.Add(title);
             var existing = old.Find(x => x.Title == title);
             if (existing?.Body == body) continue;
@@ -42,6 +51,6 @@ public static class KnowledgeIngestion
         }
         store.RemoveRange(old.Where(x => !names.Contains(x.Title)));
         await store.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-        return Results.Ok(new { tables = names.Count, columns = schema.Count });
+        return (names.Count, schema.Count);
     }
 }

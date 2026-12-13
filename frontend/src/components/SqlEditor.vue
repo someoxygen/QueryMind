@@ -44,7 +44,7 @@ onBeforeUnmount(() => {
   height: 210px;
   margin: 14px 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
   overflow: hidden;
 }
 </style>

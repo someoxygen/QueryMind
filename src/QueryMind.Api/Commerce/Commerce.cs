@@ -32,6 +32,34 @@ public sealed class CommerceDb(IConfiguration config)
         while (await reader.ReadAsync(ct)) columns.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
         return columns;
     }
+    // Distinct values of short, low-cardinality text columns ("customers.city" → Istanbul, London…), cached for ten minutes.
+    private static (DateTime Expires, Dictionary<string, string[]> Values)? categorical;
+    private static readonly SemaphoreSlim CategoricalGate = new(1);
+    public async Task<IReadOnlyDictionary<string, string[]>> CategoricalValues(CancellationToken ct)
+    {
+        if (categorical is { } cached && cached.Expires > DateTime.UtcNow) return cached.Values;
+        await CategoricalGate.WaitAsync(ct);
+        try
+        {
+            if (categorical is { } again && again.Expires > DateTime.UtcNow) return again.Values;
+            var values = new Dictionary<string, string[]>();
+            var schema = await Schema(ct);
+            await using var db = OpenTarget();
+            await db.OpenAsync(ct);
+            foreach (var column in schema.Where(c => c.Type is "text" or "character varying" or "character"))
+            {
+                static string Quote(string name) => "\"" + name.Replace("\"", "\"\"") + "\"";
+                await using var cmd = new NpgsqlCommand($"SELECT DISTINCT {Quote(column.Name)}::text FROM commerce.{Quote(column.Table)} WHERE {Quote(column.Name)} IS NOT NULL AND length({Quote(column.Name)}) <= 60 LIMIT 101", db) { CommandTimeout = 5 };
+                var found = new List<string>();
+                await using (var reader = await cmd.ExecuteReaderAsync(ct))
+                    while (await reader.ReadAsync(ct)) found.Add(reader.GetString(0));
+                if (found.Count is > 0 and <= 100) values[column.Table + "." + column.Name] = [.. found];
+            }
+            categorical = (DateTime.UtcNow.AddMinutes(10), values);
+            return values;
+        }
+        finally { CategoricalGate.Release(); }
+    }
     public async Task<Result> Relationships(CancellationToken ct)
     {
         var result = new Result(["table", "column", "target", "key"], []);
@@ -107,6 +135,7 @@ public sealed class CommerceDb(IConfiguration config)
             catch (PostgresException e) when (!write && e.SqlState == PostgresErrorCodes.ReadOnlySqlTransaction) { throw new WriteApprovalRequiredException(); }
             if (write)
             {
+                categorical = null; // approved changes may add or remove stored values
                 // SQL that issued its own COMMIT or ROLLBACK has already ended this transaction.
                 try { await tx.CommitAsync(ct); } catch (InvalidOperationException) { }
             }

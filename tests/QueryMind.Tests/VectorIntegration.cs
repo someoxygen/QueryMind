@@ -16,11 +16,15 @@ public sealed class VectorIntegration
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage req, CancellationToken ct)
         {
             var payload = await req.Content!.ReadFromJsonAsync<JsonElement>(ct);
-            var input = payload.GetProperty("input").GetString()!;
-            var vector = new float[768];
-            vector[input.StartsWith("Net Revenue", StringComparison.Ordinal) || input == "earnings" ? 0 : 1] = 1;
+            var inputs = payload.GetProperty("input").EnumerateArray().Select(x => x.GetString()!).ToArray();
+            var data = inputs.Select((input, index) =>
+            {
+                var vector = new float[768];
+                vector[input.StartsWith("Net Revenue", StringComparison.Ordinal) || input == "earnings" ? 0 : 1] = 1;
+                return new { index, embedding = vector };
+            }).ToArray();
             Calls++;
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { data = new[] { new { embedding = vector } }, usage = new { total_tokens = 2 } }) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { data, usage = new { total_tokens = 2 * inputs.Length } }) };
         }
     }
     [DatabaseFact]
@@ -46,10 +50,10 @@ public sealed class VectorIntegration
                 ["AI_MAX_USER_REQUESTS_PER_DAY"] = "50"
             }).Build();
             var transport = new RecordedEmbeddings();
-            var search = new SemanticSearch(store, new Knowledge(store), config, transport, new Quota(store, config));
+            var search = new SemanticSearch(store, new Knowledge(store), config, transport, new Quota(store, config), new QueryMind.Commerce.CommerceDb(config), Microsoft.Extensions.Logging.Abstractions.NullLogger<SemanticSearch>.Instance);
             await search.Index(workspace.Id, user, default);
-            Assert.Equal(8, transport.Calls);
-            await search.Index(workspace.Id, user, default); Assert.Equal(8, transport.Calls);
+            Assert.Equal(1, transport.Calls); // the eight definitions are embedded in one batch
+            await search.Index(workspace.Id, user, default); Assert.Equal(1, transport.Calls);
             var hits = await search.Retrieve(workspace.Id, user, "earnings", default);
             Assert.StartsWith("Net Revenue", hits.First().Title);
             config["GEMINI_EMBEDDING_MODEL"] = "other-model"; config["GEMINI_APPROVED_FREE_EMBEDDING_MODEL"] = "other-model";

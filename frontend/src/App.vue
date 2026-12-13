@@ -6,7 +6,15 @@ import {
   DialogContent,
   DialogTitle,
 } from "reka-ui";
-import { computed, nextTick, onMounted, ref, watch, defineAsyncComponent } from "vue";
+import {
+  computed,
+  nextTick,
+  onMounted,
+  ref,
+  watch,
+  defineAsyncComponent,
+  type Component,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useQueryClient } from "@tanstack/vue-query";
@@ -42,6 +50,20 @@ import {
   MapPin,
   Settings,
   PanelsTopLeft,
+  Search,
+  Download,
+  Gauge,
+  Send,
+  Table2,
+  Inbox,
+  LoaderCircle,
+  TriangleAlert,
+  Info,
+  Clock,
+  Plus,
+  FileUp,
+  Braces,
+  Terminal,
 } from "@lucide/vue";
 import {
   api,
@@ -73,6 +95,7 @@ const WorkspaceSettings = defineAsyncComponent(
 const Boards = defineAsyncComponent(() => import("./components/Boards.vue"));
 import ResultView from "./components/ResultView.vue";
 import DataGrid from "./components/DataGrid.vue";
+import AgentRun, { type AgentStep } from "./components/AgentRun.vue";
 const { t, locale, te } = useI18n();
 const route = useRoute(),
   router = useRouter(),
@@ -84,7 +107,11 @@ const approval = ref<string>(),
   approvalOutput = ref(""),
   relations = ref<Dataset>();
 const thread = ref<string>(),
-  timeline = ref<string[]>([]);
+  timeline = ref<AgentStep[]>([]),
+  runStatus = ref<"running" | "done" | "failed">("running"),
+  runEnded = ref<number>(),
+  copied = ref(false),
+  answerSql = ref("");
 const groups = [
   {
     title: "workspace",
@@ -157,6 +184,12 @@ const names = computed(() =>
     n.includes(search.value.toLowerCase()),
   ),
 );
+const pageIcons = new Map<string, Component>(
+  groups.flatMap((g) => g.items.map(([id, icon]) => [id, icon] as const)),
+);
+const pageIcon = computed(() => pageIcons.get(page.value) ?? LayoutDashboard);
+const columnsOf = (table: string) =>
+  schema.value.filter((x) => x.table === table);
 const metricIcons = [ChartNoAxesCombined, ShoppingBag, Receipt, Undo2];
 const cash = (n: number) =>
   new Intl.NumberFormat(locale.value, {
@@ -168,7 +201,9 @@ async function toggleMenu() {
   menu.value = !menu.value;
   if (menu.value) {
     await nextTick();
-    navigation.value?.querySelector<HTMLButtonElement>("button.active")?.focus();
+    navigation.value
+      ?.querySelector<HTMLButtonElement>("button.active")
+      ?.focus();
   } else {
     menuToggle.value?.focus();
   }
@@ -184,7 +219,8 @@ async function operation(fn: () => Promise<void>) {
     const msg = e instanceof Error ? e.message : "request_failed";
     const detail = e instanceof ApiError ? e.problem.detail : undefined;
     error.value =
-      (te(msg) ? t(msg) : msg) + (typeof detail === "string" ? ": " + detail : "");
+      (te(msg) ? t(msg) : msg) +
+      (typeof detail === "string" ? ": " + detail : "");
   } finally {
     busy.value = false;
   }
@@ -363,31 +399,63 @@ async function ask() {
   approval.value = undefined;
   approvalOutput.value = "";
   timeline.value = [];
+  runEnded.value = undefined;
+  runStatus.value = "running";
+  answerSql.value = "";
   answer.value = "";
   citations.value = [];
-  await agentStream(
-    path() + "/ask/stream",
-    { text: question.value, conversationId: thread.value },
-    (kind, data) => {
-      if (kind === "error") throw Error(String(data?.code ?? "request_failed"));
-      if (kind === "state")
-        timeline.value.push(String(data.Detail ?? data.State ?? data.state));
-      if (kind === "result") {
-        answer.value = String(data.answer);
-        const approvalId =
-          typeof data.approvalId === "string" ? data.approvalId : undefined;
-        // Data-changing SQL from the assistant is confirmed in the same dialog as the SQL editor.
-        if (approvalId && data.approvalOperation === "write")
-          writeApproval.value = { id: approvalId, sql: String(data.sql) };
-        else approval.value = approvalId;
-        thread.value = String(data.conversationId);
-        citations.value = (data.citations as { title: string }[]).map(
-          (x) => x.title,
-        );
-        if (typeof data.sql === "string") sql.value = data.sql;
-      }
-    },
-  );
+  try {
+    await agentStream(
+      path() + "/ask/stream",
+      { text: question.value, conversationId: thread.value },
+      (kind, data) => {
+        if (kind === "error")
+          throw Error(String(data?.code ?? "request_failed"));
+        if (kind === "state")
+          timeline.value.push({
+            state: String(data.State ?? data.state),
+            detail: data.Detail == null ? undefined : String(data.Detail),
+            at: performance.now(),
+          });
+        if (kind === "result") {
+          answer.value = String(data.answer);
+          const approvalId =
+            typeof data.approvalId === "string" ? data.approvalId : undefined;
+          // Data-changing SQL from the assistant is confirmed in the same dialog as the SQL editor.
+          if (approvalId && data.approvalOperation === "write")
+            writeApproval.value = { id: approvalId, sql: String(data.sql) };
+          else approval.value = approvalId;
+          thread.value = String(data.conversationId);
+          citations.value = (data.citations as { title: string }[]).map(
+            (x) => x.title,
+          );
+          if (typeof data.sql === "string")
+            sql.value = answerSql.value = data.sql;
+          runEnded.value = performance.now();
+          runStatus.value = "done";
+        }
+      },
+    );
+  } catch (e) {
+    runEnded.value = performance.now();
+    runStatus.value = "failed";
+    throw e;
+  }
+}
+// Splits `code` spans out of the answer so they render as code without HTML injection.
+function answerParts(text: string) {
+  return text
+    .split(/(`[^`\n]+`)/)
+    .map((part) =>
+      part.length > 2 && part.startsWith("`") && part.endsWith("`")
+        ? { code: true, text: part.slice(1, -1) }
+        : { code: false, text: part },
+    );
+}
+async function copySql() {
+  await navigator.clipboard.writeText(answerSql.value);
+  copied.value = true;
+  setTimeout(() => (copied.value = false), 1500);
 }
 async function confirmAction() {
   if (!approval.value) return;
@@ -418,11 +486,20 @@ watch(tool, selectTool);
 </script>
 <template>
   <div class="shell">
-    <aside ref="navigation" id="workspace-navigation" :class="{ visible: menu }" @keydown.esc="menu && toggleMenu()">
+    <aside
+      ref="navigation"
+      id="workspace-navigation"
+      :class="{ visible: menu }"
+      @keydown.esc="menu && toggleMenu()"
+    >
       <RouterLink class="brand" to="/welcome"
         ><span class="mark"><Layers :size="23" /></span>QueryMind</RouterLink
       >
-      <nav v-for="group in groups" :key="group.title" :aria-label="t(group.title)">
+      <nav
+        v-for="group in groups"
+        :key="group.title"
+        :aria-label="t(group.title)"
+      >
         <small>{{ t(group.title) }}</small><button
           v-for="[id, icon] in group.items"
           :key="id"
@@ -435,11 +512,23 @@ watch(tool, selectTool);
       </nav>
       <div class="asideFoot"><ShieldCheck :size="18" />{{ t("free") }}</div>
     </aside>
-    <div v-if="menu" class="menu-shade" aria-hidden="true" @click="toggleMenu"></div>
+    <div
+      v-if="menu"
+      class="menu-shade"
+      aria-hidden="true"
+      @click="toggleMenu"
+    ></div>
     <main>
       <header>
         <div class="crumb">
-          <button ref="menuToggle" class="mobile icon" @click="toggleMenu" :aria-expanded="menu" aria-controls="workspace-navigation" :aria-label="locale === 'tr' ? 'Menü' : 'Menu'">
+          <button
+            ref="menuToggle"
+            class="mobile icon"
+            @click="toggleMenu"
+            :aria-expanded="menu"
+            aria-controls="workspace-navigation"
+            :aria-label="locale === 'tr' ? 'Menü' : 'Menu'"
+          >
             <Menu /></button
           ><PanelLeft :size="16" /><span>{{ t("workspace") }}</span
           ><ChevronRight :size="14" /><strong>{{ t(page) }}</strong>
@@ -461,21 +550,42 @@ watch(tool, selectTool);
         </div>
       </header>
       <section class="content">
-        <div class="heading" :class="{ 'overview-banner': page === 'overview' }">
-          <div v-if="page === 'overview'" class="contours" aria-hidden="true"></div>
-          <div>
-            <div class="context">
-              <span class="dot"></span>{{ t("demo") }} <span>/</span> PostgreSQL
+        <div
+          class="heading"
+          :class="{ 'overview-banner': page === 'overview' }"
+        >
+          <div
+            v-if="page === 'overview'"
+            class="contours"
+            aria-hidden="true"
+          ></div>
+          <div class="heading-main">
+            <span
+              v-if="page !== 'overview'"
+              class="page-icon"
+              aria-hidden="true"
+              ><component :is="pageIcon" :size="22"
+            /></span>
+            <div>
+              <div class="context">
+                <span class="dot"></span>{{ t("demo") }}
+                <span>/</span> PostgreSQL
+              </div>
+              <h1>{{ page === "overview" ? t("title") : t(page) }}</h1>
+              <p v-if="page === 'overview'">{{ t("description") }}</p>
+              <p v-else-if="te('sub_' + page)" class="page-sub">
+                {{ t("sub_" + page) }}
+              </p>
             </div>
-            <h1>{{ page === "overview" ? t("title") : t(page) }}</h1>
-            <p v-if="page === 'overview'">{{ t("description") }}</p>
           </div>
           <div v-if="page === 'overview'" class="period">
             <CalendarDays :size="16" />{{ t("period") }}
           </div>
         </div>
         <div v-if="signed" class="workspacebar flex-wrap">
-          <select
+          <span class="workspace-label"
+            ><Layers :size="15" aria-hidden="true" />{{ t("workspace") }}</span
+          ><select
             aria-label="Workspace"
             v-model="wid"
             @change="operation(changeWorkspace)"
@@ -483,13 +593,24 @@ watch(tool, selectTool);
             <option v-for="w in workspaces" :key="w.id" :value="w.id">
               {{ w.name }}
             </option></select
-          ><button @click="showDialog('workspace')">+ {{ t("create") }}</button>
+          ><button class="ghost" @click="showDialog('workspace')">
+            <Plus :size="15" />{{ t("create") }}
+          </button>
         </div>
-        <p v-if="error" role="alert" class="alert">
-          {{ error }} <button @click="operation(load)">{{ t("try") }}</button>
-        </p>
-        <p v-if="notice" role="status">{{ notice }}</p>
-        <p v-if="busy" role="status">{{ t("loading") }}</p>
+        <div v-if="error" role="alert" class="banner error">
+          <TriangleAlert :size="17" aria-hidden="true" /><span>{{
+            error
+          }}</span>
+          <button @click="operation(load)">{{ t("try") }}</button>
+        </div>
+        <div v-if="notice" role="status" class="banner info">
+          <Info :size="17" aria-hidden="true" /><span>{{ notice }}</span>
+        </div>
+        <div v-if="busy" role="status" class="banner loading">
+          <LoaderCircle :size="16" class="spin" aria-hidden="true" /><span>{{
+            t("loading")
+          }}</span>
+        </div>
         <template v-if="page === 'overview' && overview">
           <div class="metrics">
             <article
@@ -512,7 +633,11 @@ watch(tool, selectTool);
               <div class="cardhead">
                 <h2>{{ t("trend") }}</h2>
                 <div class="switch">
-                  <button :class="{ selected: !bar }" :aria-pressed="!bar" @click="bar = false">
+                  <button
+                    :class="{ selected: !bar }"
+                    :aria-pressed="!bar"
+                    @click="bar = false"
+                  >
                     {{ t("line") }}</button><button
                     :class="{ selected: bar }"
                     :aria-pressed="bar"
@@ -525,7 +650,10 @@ watch(tool, selectTool);
               <Trend :data="overview.monthly" :bar="bar" :locale="locale" />
             </article>
             <article>
-              <div class="cardhead"><h2>{{ t("location") }}</h2><MapPin :size="18" aria-hidden="true" /></div>
+              <div class="cardhead">
+                <h2>{{ t("location") }}</h2>
+                <MapPin :size="18" aria-hidden="true" />
+              </div>
               <div
                 v-for="(row, i) in overview.cities.rows"
                 :key="i"
@@ -560,24 +688,34 @@ watch(tool, selectTool);
         <article v-else-if="page !== 'overview' && !signed" class="locked">
           <ShieldCheck />
           <h2>{{ t("lock") }}</h2>
-          <button class="primary" @click="auth = true">{{ t("sign") }}</button>
+          <p v-if="te('sub_' + page)">{{ t("sub_" + page) }}</p>
+          <button class="primary" @click="auth = true">
+            <LogIn :size="15" />{{ t("sign") }}
+          </button>
         </article>
         <template v-else-if="signed && page === 'sql'"
           ><article>
             <div class="cardhead">
-              <h2>PostgreSQL</h2>
-              <span class="context">{{ t("security") }}</span>
+              <div class="card-title">
+                <span class="card-icon"><Terminal :size="17" /></span>
+                <div>
+                  <h2>PostgreSQL</h2>
+                  <small><ShieldCheck :size="13" />{{ t("security") }}</small>
+                </div>
+              </div>
+              <select
+                class="template-select"
+                aria-label="SQL templates"
+                @change="sql = ($event.target as HTMLSelectElement).value"
+              >
+                <option disabled selected>SQL templates</option>
+                <option v-for="q in templates" :key="q" :value="q">
+                  {{ q.slice(0, 80) }}
+                </option>
+              </select>
             </div>
-            <select
-              aria-label="SQL templates"
-              @change="sql = ($event.target as HTMLSelectElement).value"
-            >
-              <option disabled selected>SQL templates</option>
-              <option v-for="q in templates" :key="q" :value="q">
-                {{ q.slice(0, 80) }}
-              </option></select
-            ><SqlEditor v-model="sql" :dark="dark" />
-            <div class="actions">
+            <SqlEditor v-model="sql" :dark="dark" />
+            <div class="actions toolbar">
               <button class="primary" @click="operation(run)">
                 <Play :size="14" />{{ t("run") }}</button
               ><button
@@ -587,22 +725,36 @@ watch(tool, selectTool);
                   })
                 "
               >
-                EXPLAIN</button
-              ><button @click="showDialog('query')">{{ t("save") }}</button
+                <Gauge :size="14" />EXPLAIN</button
+              ><span class="toolbar-gap"></span
+              ><button @click="showDialog('query')">
+                <Bookmark :size="14" />{{ t("save") }}</button
               ><button @click="showDialog('report')">
-                {{ t("saveReport") }}
+                <FileText :size="14" />{{ t("saveReport") }}
               </button>
             </div>
           </article>
           <article v-if="result">
             <div class="cardhead">
-              <h2>
-                {{ t("result") }} · {{ result.rows.length
-                }}{{ result.truncated ? "+" : "" }}
-              </h2>
-              <div>
-                <button @click="download('csv')">CSV</button
-                ><button @click="download('json')">JSON</button>
+              <div class="card-title">
+                <span class="card-icon"><Table2 :size="17" /></span>
+                <div>
+                  <h2>
+                    {{ t("result") }} · {{ result.rows.length
+                    }}{{ result.truncated ? "+" : "" }}
+                  </h2>
+                  <small v-if="result.columns.length"
+                    >{{ result.columns.length }}
+                    {{ locale === "tr" ? "kolon" : "columns" }}</small
+                  >
+                </div>
+              </div>
+              <div class="actions">
+                <button @click="download('csv')">
+                  <Download :size="14" />CSV</button
+                ><button @click="download('json')">
+                  <Download :size="14" />JSON
+                </button>
               </div>
             </div>
             <ResultView :data="result" /></article
@@ -626,118 +778,263 @@ watch(tool, selectTool);
           :key="wid"
           :wid="wid"
         />
-        <article v-else-if="page === 'schema'">
-          <input v-model="search" :placeholder="t('search')" />
-          <details v-for="table in names" :key="table">
-            <summary>{{ table }}</summary>
-            <p
-              v-for="c in schema.filter((x) => x.table === table)"
-              :key="c.name"
-            >
-              <code>{{ c.name }}</code> · {{ c.type }}
-            </p>
-          </details>
-          <details v-if="relations">
-            <summary>
-              {{ locale === "tr" ? "İlişkiler" : "Foreign keys" }}
-            </summary>
+        <template v-else-if="page === 'schema'">
+          <article>
+            <div class="cardhead">
+              <div class="card-title">
+                <span class="card-icon"><Database :size="17" /></span>
+                <div>
+                  <h2>commerce</h2>
+                  <small
+                    >{{ names.length }}
+                    {{ locale === "tr" ? "tablo" : "tables" }}</small
+                  >
+                </div>
+              </div>
+              <label class="search-field"
+                ><Search :size="15" aria-hidden="true" /><input
+                  v-model="search"
+                  :placeholder="t('search')"
+                  :aria-label="t('search')"
+              /></label>
+            </div>
+            <div v-if="!names.length" class="empty">
+              <Inbox :size="26" /><span>{{ t("empty") }}</span>
+            </div>
+            <div class="schema-grid">
+              <details v-for="table in names" :key="table" class="schema-table">
+                <summary>
+                  <Table2 :size="15" aria-hidden="true" /><span
+                    class="schema-name"
+                    >{{ table }}</span
+                  ><span class="count-chip">{{ columnsOf(table).length }}</span>
+                </summary>
+                <ul class="column-list">
+                  <li v-for="c in columnsOf(table)" :key="c.name">
+                    <code>{{ c.name }}</code><span class="type-chip">{{
+                      c.type
+                    }}</span>
+                  </li>
+                </ul>
+              </details>
+            </div>
+          </article>
+          <article v-if="relations">
+            <div class="cardhead">
+              <div class="card-title">
+                <span class="card-icon"><Waypoints :size="17" /></span>
+                <h2>{{ locale === "tr" ? "İlişkiler" : "Foreign keys" }}</h2>
+              </div>
+            </div>
             <DataGrid :data="relations" :locale="locale" />
-          </details>
-        </article>
+          </article>
+        </template>
         <article
           v-else-if="['query', 'report', 'history', 'knowledge'].includes(page)"
         >
           <div class="cardhead">
-            <h2>{{ t(page) }}</h2>
+            <div class="card-title">
+              <span class="card-icon"
+                ><component :is="pageIcon" :size="17"
+              /></span>
+              <h2>{{ t(page) }}</h2>
+              <span v-if="assets.length" class="count-chip">{{
+                assets.length
+              }}</span>
+            </div>
             <button
               v-if="page === 'knowledge'"
               @click="showDialog('knowledge')"
             >
-              {{ t("import") }}
+              <FileUp :size="14" />{{ t("import") }}
             </button>
           </div>
-          <p v-if="!assets.length">{{ t("empty") }}</p>
-          <details v-for="a in assets" :key="a.id">
-            <summary>
-              {{ a.title }} ·
-              {{ new Date(a.createdAt).toLocaleDateString(locale) }}
-            </summary>
-            <pre>{{ a.body }}</pre>
-            <button
-              v-if="page !== 'knowledge'"
-              @click="
-                sql = a.body;
-                nav('sql');
-              "
-            >
-              {{ t("open") }}
-            </button>
-          </details>
+          <div v-if="!assets.length" class="empty">
+            <Inbox :size="26" /><span>{{ t("empty") }}</span>
+          </div>
+          <div class="asset-list">
+            <details v-for="a in assets" :key="a.id" class="asset">
+              <summary>
+                <span class="asset-title"
+                  >{{ a.title
+                  }}<code v-if="page !== 'knowledge'" class="asset-preview">{{
+                    a.body.replace(/\s+/g, " ").slice(0, 140)
+                  }}</code></span
+                ><span class="asset-date"
+                  ><Clock :size="13" aria-hidden="true" />{{
+                    new Date(a.createdAt).toLocaleDateString(locale)
+                  }}</span
+                >
+              </summary>
+              <pre>{{ a.body }}</pre>
+              <div v-if="page !== 'knowledge'" class="actions">
+                <button
+                  class="primary"
+                  @click="
+                    sql = a.body;
+                    nav('sql');
+                  "
+                >
+                  <Code2 :size="14" />{{ t("open") }}
+                </button>
+              </div>
+            </details>
+          </div>
         </article>
         <article v-else-if="page === 'assistant'">
-          <p>{{ providers.join(", ") || t("manual") }}</p>
-          <textarea v-model="question" :placeholder="t('ask')" /><button
-            class="primary"
-            @click="operation(ask)"
-          >
-            {{ t("ask") }}
-          </button>
-          <ol v-if="timeline.length">
-            <li v-for="(step, i) in timeline" :key="i">
-              {{ step.replaceAll("_", " ") }}
-            </li>
-          </ol>
-          <p v-if="answer">{{ answer }}</p>
-          <template v-if="approval">
+          <div class="composer">
+            <textarea
+              v-model="question"
+              :placeholder="t('ask')"
+              :aria-label="t('ask')"
+              @keydown.ctrl.enter.prevent="operation(ask)"
+              @keydown.meta.enter.prevent="operation(ask)"
+            />
+            <div class="composer-bar">
+              <div class="provider-chips">
+                <span v-for="p in providers" :key="p" class="chip"
+                  ><Sparkles :size="12" />{{
+                    p.charAt(0) + p.slice(1).toLowerCase()
+                  }}</span
+                ><span v-if="!providers.length" class="composer-hint">{{
+                  t("manual")
+                }}</span>
+              </div>
+              <kbd class="composer-hint">Ctrl + Enter</kbd>
+              <button class="primary" @click="operation(ask)">
+                <Send :size="14" />{{ t("ask") }}
+              </button>
+            </div>
+          </div>
+          <AgentRun
+            v-if="timeline.length"
+            :steps="timeline"
+            :status="runStatus"
+            :ended-at="runEnded"
+            :locale="locale"
+          />
+          <div v-if="answer" class="answer-card">
+            <p class="answer-text">
+              <template v-for="(part, i) in answerParts(answer)" :key="i"
+                ><code v-if="part.code">{{ part.text }}</code
+                ><template v-else>{{ part.text }}</template></template
+              >
+            </p>
+            <div v-if="answerSql && !approval" class="answer-sql">
+              <div class="answer-sql-head">
+                <span>SQL</span>
+                <button type="button" @click="operation(copySql)">
+                  {{
+                    copied
+                      ? locale === "tr"
+                        ? "Kopyalandı"
+                        : "Copied"
+                      : locale === "tr"
+                        ? "Kopyala"
+                        : "Copy"
+                  }}
+                </button>
+              </div>
+              <pre>{{ answerSql }}</pre>
+            </div>
+          </div>
+          <div v-if="approval" class="approval-card">
+            <div class="approval-head">
+              <ShieldCheck :size="16" />{{
+                locale === "tr"
+                  ? "Bu işlem onayınızı bekliyor"
+                  : "This action needs your confirmation"
+              }}
+            </div>
             <pre>{{ sql }}</pre>
-            <button class="primary" @click="operation(confirmAction)">
-              {{
-                locale === "tr" ? "Onayla" : "Confirm action"
-              }}</button><button @click="approval = undefined">
-              {{ t("cancel") }}
-            </button></template
-          >
+            <div class="actions">
+              <button class="primary" @click="operation(confirmAction)">
+                {{
+                  locale === "tr" ? "Onayla" : "Confirm action"
+                }}</button><button @click="approval = undefined">
+                {{ t("cancel") }}
+              </button>
+            </div>
+          </div>
           <pre v-if="approvalOutput">{{ approvalOutput }}</pre>
-          <div v-if="answer">
-            <p>{{ t("sources") }} · {{ citations.join(", ") }}</p>
-            <button @click="nav('sql')">{{ t("open") }}</button>
+          <div v-if="answer" class="answer-actions">
+            <p v-if="citations.length">
+              {{ t("sources") }} · {{ citations.join(", ") }}
+            </p>
+            <button class="primary" @click="nav('sql')">{{ t("open") }}</button>
           </div>
         </article>
         <article v-else-if="page === 'mcp'">
-          <h2>Analytics Utility</h2>
-          <label
-            >{{ t("tools")
-            }}<select v-model="tool">
-              <option v-for="x in tools" :key="x.name">{{ x.name }}</option>
-            </select></label
-          >
-          <pre>{{
-            JSON.stringify(
-              tools.find((x) => x.name === tool)?.jsonSchema,
-              null,
-              2,
-            )
-          }}</pre>
-          <label>{{ t("args") }}<textarea v-model="args" /></label
-          ><button
-            class="primary"
-            @click="
-              operation(async () => {
-                output = JSON.stringify(
-                  await api(path() + '/mcp/tools/' + tool, JSON.parse(args)),
+          <div class="cardhead">
+            <div class="card-title">
+              <span class="card-icon"><Waypoints :size="17" /></span>
+              <div>
+                <h2>Analytics Utility</h2>
+                <small
+                  >{{ tools.length }}
+                  {{ locale === "tr" ? "araç" : "tools" }}</small
+                >
+              </div>
+            </div>
+          </div>
+          <div class="mcp-grid">
+            <div class="mcp-pane">
+              <label
+                >{{ t("tools")
+                }}<select v-model="tool">
+                  <option v-for="x in tools" :key="x.name">{{ x.name }}</option>
+                </select></label
+              >
+              <div class="code-label"><Braces :size="13" />JSON Schema</div>
+              <pre>{{
+                JSON.stringify(
+                  tools.find((x) => x.name === tool)?.jsonSchema,
                   null,
                   2,
-                );
-              })
-            "
-          >
-            <Play :size="14" />MCP
-          </button>
-          <pre v-if="output">{{ output }}</pre>
+                )
+              }}</pre>
+            </div>
+            <div class="mcp-pane">
+              <label
+                >{{ t("args") }}<textarea v-model="args" class="code" /></label
+              ><button
+                class="primary"
+                @click="
+                  operation(async () => {
+                    output = JSON.stringify(
+                      await api(
+                        path() + '/mcp/tools/' + tool,
+                        JSON.parse(args),
+                      ),
+                      null,
+                      2,
+                    );
+                  })
+                "
+              >
+                <Play :size="14" />MCP
+              </button>
+              <template v-if="output">
+                <div class="code-label"><Terminal :size="13" />Output</div>
+                <pre>{{ output }}</pre>
+              </template>
+            </div>
+          </div>
         </article>
         <article v-else-if="page === 'usage' && usage">
-          <DataGrid :data="usage" :locale="locale" />
-          <p v-if="!usage.rows.length">{{ t("empty") }}</p>
+          <div class="cardhead">
+            <div class="card-title">
+              <span class="card-icon"><Activity :size="17" /></span>
+              <h2>{{ t("usage") }}</h2>
+              <span v-if="usage.rows.length" class="count-chip">{{
+                usage.rows.length
+              }}</span>
+            </div>
+          </div>
+          <DataGrid v-if="usage.rows.length" :data="usage" :locale="locale" />
+          <div v-else class="empty">
+            <Inbox :size="26" /><span>{{ t("empty") }}</span>
+          </div>
         </article>
         <RetrievalPanel
           v-if="signed && page === 'knowledge'"
@@ -767,6 +1064,9 @@ watch(tool, selectTool);
           class="dialog-form"
           @submit.prevent="operation(auth ? login : submitDialog)"
         >
+          <span v-if="auth" class="dialog-mark" aria-hidden="true"
+            ><Layers :size="20"
+          /></span>
           <DialogTitle as="h2">
             {{
               auth
@@ -866,9 +1166,16 @@ watch(tool, selectTool);
           <p id="write-warning" class="alert">{{ t("writeWarning") }}</p>
           <pre>{{ writeApproval?.sql }}</pre>
           <div class="actions">
-            <button class="danger" :disabled="busy" @click="operation(confirmWrite)">
-              {{ t("writeConfirm") }}</button
-            ><button type="button" :disabled="busy" @click="operation(cancelWrite)">
+            <button
+              class="danger"
+              :disabled="busy"
+              @click="operation(confirmWrite)"
+            >
+              {{ t("writeConfirm") }}</button><button
+              type="button"
+              :disabled="busy"
+              @click="operation(cancelWrite)"
+            >
               {{ t("cancel") }}
             </button>
           </div>
