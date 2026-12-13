@@ -74,20 +74,34 @@ const en = {
   manual:
     "Manual SQL is available. Cloud AI requires an approved free account.",
   request_failed: "Request failed",
-  invalid_request: "Check the input or use a supported SQL template.",
+  invalid_request: "Check the input and try again.",
+  invalid_sql: "Enter a SQL statement.",
+  database_error: "Database error",
+  database_busy: "The database is busy. Try again in a moment.",
+  write_requires_approval:
+    "This SQL changes data. Run it from the SQL editor to confirm it.",
+  writes_not_configured:
+    "Data-changing SQL is not configured: DEMO_WRITER_DATABASE_CONNECTION_STRING is missing.",
+  writeTitle: "This query will change data",
+  writeWarning:
+    "The SQL below changes data or schema in the database. It has not run yet and will run only if you confirm. This cannot be undone automatically.",
+  writeConfirm: "Yes, change the data",
+  writeDone: "Change applied. Affected rows: {n}",
+  writeCancelled: "Cancelled. No data was changed.",
+  truncated: "Only the first 1000 rows are shown.",
   free_ai_unavailable:
     "Free AI is unavailable. You can still use the SQL editor.",
   free_quota_exhausted: "The free quota has been reached.",
   service_unavailable: "The service is unavailable.",
   unsupported_query:
-    "This question could not be expressed with the supported read-only query rules. Try a simpler or more specific question.",
+    "The AI could not produce SQL that PostgreSQL accepts. Try a simpler or more specific question.",
   invalid_output: "The AI response could not be read. Please try again.",
   step_limit:
     "The AI could not finish within the step limit. Try a more specific question.",
   context_limit: "The conversation is too long. Start a new question.",
   provider_request_rejected:
     "The AI provider rejected the request. Check the API key and model settings.",
-  security: "Read-only connection",
+  security: "Changes require your confirmation",
 };
 const tr: typeof en = {
   databases: "Veritabanları",
@@ -164,21 +178,34 @@ const tr: typeof en = {
   manual:
     "Manuel SQL kullanılabilir. Bulut AI için onaylı ücretsiz hesap gerekir.",
   request_failed: "İstek başarısız",
-  invalid_request:
-    "Girdiyi kontrol edin veya desteklenen bir SQL şablonu kullanın.",
+  invalid_request: "Girdiyi kontrol edip tekrar deneyin.",
+  invalid_sql: "Bir SQL ifadesi girin.",
+  database_error: "Veritabanı hatası",
+  database_busy: "Veritabanı meşgul. Biraz sonra tekrar deneyin.",
+  write_requires_approval:
+    "Bu SQL veriyi değiştiriyor. Onaylamak için SQL editöründen çalıştırın.",
+  writes_not_configured:
+    "Veri değiştiren SQL yapılandırılmamış: DEMO_WRITER_DATABASE_CONNECTION_STRING eksik.",
+  writeTitle: "Bu sorgu verileri değiştirecek",
+  writeWarning:
+    "Aşağıdaki SQL veritabanındaki verileri veya yapıyı değiştirir. Henüz çalıştırılmadı; yalnızca onaylarsanız çalışacak. Bu işlem otomatik olarak geri alınamaz.",
+  writeConfirm: "Evet, verileri değiştir",
+  writeDone: "Değişiklik uygulandı. Etkilenen satır: {n}",
+  writeCancelled: "İptal edildi. Hiçbir veri değiştirilmedi.",
+  truncated: "Yalnızca ilk 1000 satır gösteriliyor.",
   free_ai_unavailable:
     "Ücretsiz AI kullanılamıyor. SQL editörünü kullanabilirsiniz.",
   free_quota_exhausted: "Ücretsiz kota doldu.",
   service_unavailable: "Servise ulaşılamıyor.",
   unsupported_query:
-    "Bu soru desteklenen salt okunur sorgu kurallarıyla ifade edilemedi. Daha basit veya daha net bir soru deneyin.",
+    "AI, PostgreSQL'in kabul ettiği bir SQL üretemedi. Daha basit veya daha net bir soru deneyin.",
   invalid_output: "AI yanıtı okunamadı. Lütfen tekrar deneyin.",
   step_limit:
     "AI adım sınırı içinde sonuca ulaşamadı. Soruyu daha net sorun.",
   context_limit: "Konuşma çok uzadı. Yeni bir soru başlatın.",
   provider_request_rejected:
     "AI sağlayıcısı isteği reddetti. API anahtarını ve model ayarlarını kontrol edin.",
-  security: "Salt okunur bağlantı",
+  security: "Değişiklikler onayınızla çalışır",
 };
 export const i18n = createI18n({
   legacy: false,

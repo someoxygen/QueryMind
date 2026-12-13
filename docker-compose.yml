@@ -6,10 +6,12 @@ services:
       POSTGRES_PASSWORD: ${QM_OWNER_PASSWORD:?Set QM_OWNER_PASSWORD in .env}
       QM_READER_PASSWORD: ${QM_READER_PASSWORD:?Set QM_READER_PASSWORD in .env}
       QM_APP_PASSWORD: ${QM_APP_PASSWORD:?Set QM_APP_PASSWORD in .env}
+      QM_WRITER_PASSWORD: ${QM_WRITER_PASSWORD:?Set QM_WRITER_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infrastructure/database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./infrastructure/database/demo.sql:/docker-entrypoint-initdb.d/commerce/demo.sql:ro
+      - ./infrastructure/database/writer.sql:/docker-entrypoint-initdb.d/commerce/writer.sql:ro
     ports:
       - "127.0.0.1:55433:5432"
     healthcheck:
@@ -27,6 +29,7 @@ services:
     environment:
       APP_DATABASE_CONNECTION_STRING: Host=postgres;Database=querymind_app;Username=qm_app;Password=${QM_APP_PASSWORD};Maximum Pool Size=5
       DEMO_DATABASE_CONNECTION_STRING: Host=postgres;Database=querymind_demo;Username=qm_reader;Password=${QM_READER_PASSWORD};Maximum Pool Size=5
+      DEMO_WRITER_DATABASE_CONNECTION_STRING: Host=postgres;Database=querymind_demo;Username=qm_writer;Password=${QM_WRITER_PASSWORD};Maximum Pool Size=5
       FRONTEND_ORIGIN: http://127.0.0.1:5173
 volumes:
   pgdata: {}

@@ -45,6 +45,7 @@ import {
 } from "@lucide/vue";
 import {
   api,
+  ApiError,
   setToken,
   csv,
   agentStream,
@@ -78,6 +79,8 @@ const route = useRoute(),
   cache = useQueryClient(),
   { dark } = storeToRefs(usePreferences());
 const approval = ref<string>(),
+  // A data-changing query waiting for the user's decision in the confirmation dialog.
+  writeApproval = ref<{ id: string; sql: string }>(),
   approvalOutput = ref(""),
   relations = ref<Dataset>();
 const thread = ref<string>(),
@@ -179,7 +182,9 @@ async function operation(fn: () => Promise<void>) {
     await fn();
   } catch (e) {
     const msg = e instanceof Error ? e.message : "request_failed";
-    error.value = te(msg) ? t(msg) : msg;
+    const detail = e instanceof ApiError ? e.problem.detail : undefined;
+    error.value =
+      (te(msg) ? t(msg) : msg) + (typeof detail === "string" ? ": " + detail : "");
   } finally {
     busy.value = false;
   }
@@ -305,7 +310,39 @@ function showDialog(kind: string) {
   dialog.value = kind;
 }
 async function run() {
-  result.value = await api(path() + "/query", { sql: sql.value });
+  try {
+    result.value = await api(path() + "/query", { sql: sql.value });
+    if (result.value?.truncated) notice.value = t("truncated");
+  } catch (e) {
+    // The server ran nothing: it detected a change and created an approval for the dialog.
+    if (e instanceof ApiError && e.message === "write_approval_required") {
+      writeApproval.value = {
+        id: String(e.problem.approvalId),
+        sql: String(e.problem.sql),
+      };
+      return;
+    }
+    throw e;
+  }
+}
+async function confirmWrite() {
+  const pending = writeApproval.value;
+  if (!pending) return;
+  writeApproval.value = undefined;
+  const response = await api<Dataset>(
+    path() + "/approvals/" + pending.id + "/confirm",
+    {},
+  );
+  result.value = response;
+  approvalOutput.value = JSON.stringify(response, null, 2);
+  notice.value = t("writeDone", { n: response.affectedRows ?? 0 });
+}
+async function cancelWrite() {
+  const pending = writeApproval.value;
+  if (!pending) return;
+  writeApproval.value = undefined;
+  await api(path() + "/approvals/" + pending.id + "/cancel", {});
+  notice.value = t("writeCancelled");
 }
 function download(format: string) {
   if (!result.value) return;
@@ -337,8 +374,12 @@ async function ask() {
         timeline.value.push(String(data.Detail ?? data.State ?? data.state));
       if (kind === "result") {
         answer.value = String(data.answer);
-        approval.value =
+        const approvalId =
           typeof data.approvalId === "string" ? data.approvalId : undefined;
+        // Data-changing SQL from the assistant is confirmed in the same dialog as the SQL editor.
+        if (approvalId && data.approvalOperation === "write")
+          writeApproval.value = { id: approvalId, sql: String(data.sql) };
+        else approval.value = approvalId;
         thread.value = String(data.conversationId);
         citations.value = (data.citations as { title: string }[]).map(
           (x) => x.title,
@@ -555,7 +596,10 @@ watch(tool, selectTool);
           </article>
           <article v-if="result">
             <div class="cardhead">
-              <h2>{{ t("result") }} · {{ result.rows.length }}</h2>
+              <h2>
+                {{ t("result") }} · {{ result.rows.length
+                }}{{ result.truncated ? "+" : "" }}
+              </h2>
               <div>
                 <button @click="download('csv')">CSV</button
                 ><button @click="download('json')">JSON</button>
@@ -805,6 +849,30 @@ watch(tool, selectTool);
             {{ t(register ? "sign" : "register") }}
           </button>
         </form></DialogContent
+      ></DialogPortal
+    ></Dialog
+  >
+  <Dialog
+    :open="Boolean(writeApproval)"
+    @update:open="(open) => !open && operation(cancelWrite)"
+    ><DialogPortal
+      ><DialogOverlay class="dialog-overlay" /><DialogContent
+        as-child
+        role="alertdialog"
+        :aria-describedby="'write-warning'"
+      >
+        <div class="dialog-form write-approval">
+          <DialogTitle as="h2">{{ t("writeTitle") }}</DialogTitle>
+          <p id="write-warning" class="alert">{{ t("writeWarning") }}</p>
+          <pre>{{ writeApproval?.sql }}</pre>
+          <div class="actions">
+            <button class="danger" :disabled="busy" @click="operation(confirmWrite)">
+              {{ t("writeConfirm") }}</button
+            ><button type="button" :disabled="busy" @click="operation(cancelWrite)">
+              {{ t("cancel") }}
+            </button>
+          </div>
+        </div></DialogContent
       ></DialogPortal
     ></Dialog
   >

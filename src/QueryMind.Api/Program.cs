@@ -69,8 +69,21 @@ var app = builder.Build();
 app.UseExceptionHandler(error => error.Run(async ctx =>
 {
     var ex = ctx.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>()?.Error;
-    ctx.Response.StatusCode = ex switch { QuotaException => 429, ArgumentException => 400, _ => 503 };
-    await ctx.Response.WriteAsJsonAsync(new { code = ex switch { QuotaException => "free_quota_exhausted", ArgumentException => "invalid_request", _ => "service_unavailable" } });
+    ctx.Response.StatusCode = ex switch { QuotaException => 429, ArgumentException or Npgsql.PostgresException => 400, WriteApprovalRequiredException => 409, _ => 503 };
+    // SQL is user-written, so PostgreSQL's own message is the useful answer; internal codes are short snake_case words.
+    await ctx.Response.WriteAsJsonAsync(new
+    {
+        code = ex switch
+        {
+            QuotaException => "free_quota_exhausted",
+            Npgsql.PostgresException => "database_error",
+            WriteApprovalRequiredException => "write_requires_approval",
+            ArgumentException a when System.Text.RegularExpressions.Regex.IsMatch(a.Message, "^[a-z_]{3,40}$") => a.Message,
+            ArgumentException => "invalid_request",
+            _ => "service_unavailable"
+        },
+        detail = ex is Npgsql.PostgresException p ? p.MessageText : null
+    });
 }));
 app.UseCors();
 app.UseAuthentication();
@@ -141,17 +154,18 @@ scope.MapManagement();
 scope.MapGet("/relationships", (CommerceDb db, CancellationToken ct) => db.Relationships(ct));
 scope.MapGet("/templates", () => Gateway.Templates);
 scope.MapPost("/explain", (SqlInput input, CommerceDb db, CancellationToken ct) => db.Explain(input.Sql, ct)).RequireRateLimiting("query");
-scope.MapPost("/query", async (Guid workspaceId, SqlInput input, CommerceDb commerce, Store db, CancellationToken ct) =>
+scope.MapPost("/query", async (Guid workspaceId, SqlInput input, ClaimsPrincipal user, CommerceDb commerce, Store db, CancellationToken ct) =>
 {
-    var result = await commerce.Execute(input.Sql, ct);
+    Result result;
+    try { result = await commerce.Execute(input.Sql, ct); }
+    catch (WriteApprovalRequiredException) { return await ApprovalRoutes.RequireWriteApproval(db, workspaceId, user.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Sql, ct); }
     db.Add(new Asset { WorkspaceId = workspaceId, Kind = "history", Title = "SQL query", Body = input.Sql }); await db.SaveChangesAsync(ct);
-    return result;
+    return Results.Ok(result);
 }).RequireRateLimiting("query");
 scope.MapGet("/assets/{kind}", (Guid workspaceId, string kind, Store db, CancellationToken ct) => db.Assets.Where(x => x.WorkspaceId == workspaceId && x.Kind == kind).OrderByDescending(x => x.CreatedAt).Take(100).ToListAsync(ct));
 scope.MapPost("/assets/{kind}", async (Guid workspaceId, string kind, AssetInput input, Store db, CommerceDb commerce, CancellationToken ct) =>
 {
     if (kind is not ("report" or "query" or "knowledge") || string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 120 || string.IsNullOrWhiteSpace(input.Body) || input.Body.Length > 12000) return Results.BadRequest();
-    if (kind != "knowledge") await commerce.Compile(input.Body, ct);
     var item = new Asset { WorkspaceId = workspaceId, Kind = kind, Title = input.Title.Trim(), Body = input.Body };
     await using var tx = await db.Database.BeginTransactionAsync(ct);
     if (kind == "knowledge")

@@ -2,6 +2,16 @@ export type Cell = string | number | null;
 export interface Dataset {
   columns: string[];
   rows: Cell[][];
+  truncated?: boolean;
+  affectedRows?: number | null;
+}
+// Carries the server's error body, for example the approval a data-changing query needs.
+export class ApiError extends Error {
+  readonly problem: Record<string, unknown>;
+  constructor(code: string, problem: Record<string, unknown>) {
+    super(code);
+    this.problem = problem;
+  }
 }
 export interface Overview {
   monthly: Dataset;
@@ -60,16 +70,17 @@ export async function api<T>(route: string, body?: unknown): Promise<T> {
   const text = await response.text();
   if (!response.ok) {
     let code = "request_failed";
+    let problem: Record<string, unknown> = {};
     try {
-      const problem = JSON.parse(text);
-      code =
+      problem = JSON.parse(text);
+      code = String(
         problem.code ??
-        Object.values(problem.errors ?? {})
-          .flat()
-          .join(" ") ??
-        code;
+          Object.values((problem.errors as Record<string, string[]>) ?? {})
+            .flat()
+            .join(" "),
+      );
     } catch {}
-    throw Error(code || "HTTP " + response.status);
+    throw new ApiError(String(code || "HTTP " + response.status), problem);
   }
   return JSON.parse(text || "null");
 }

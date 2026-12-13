@@ -17,6 +17,10 @@ function run(name,args, optional=false) {
 async function main(){
   if(!fs.existsSync(config)) fs.writeFileSync(config,JSON.stringify({admin:crypto.randomBytes(32).toString('hex'), reader:crypto.randomBytes(32).toString('hex')}),{flag:'wx'})
   const secrets=JSON.parse(fs.readFileSync(config))
+  if(!secrets.writer){
+    secrets.writer=crypto.randomBytes(32).toString('hex')
+    fs.writeFileSync(config,JSON.stringify(secrets))
+  }
   if(!secrets.app){
     secrets.app=crypto.randomBytes(32).toString('hex')
     fs.writeFileSync(config,JSON.stringify(secrets))
@@ -39,6 +43,9 @@ async function main(){
       await admin.query("create role qm_app login password '"+secrets.app+"'")
     if(!(await admin.query("select 1 from pg_roles where rolname='qm_reader'")).rowCount)
       await admin.query("create role qm_reader login password '"+secrets.reader+"'")
+    // qm_writer runs only user-approved SQL; it owns the commerce schema and nothing else.
+    if(!(await admin.query("select 1 from pg_roles where rolname='qm_writer'")).rowCount)
+      await admin.query("create role qm_writer login nosuperuser nocreatedb nocreaterole noinherit password '"+secrets.writer+"'")
     for(const name of ['querymind_app','querymind_demo']){
       if(!(await admin.query('select 1 from pg_database where datname=$1',[name])).rowCount) await admin.query('create database '+name)
       await admin.query('revoke all on database '+name+' from public')
@@ -46,12 +53,17 @@ async function main(){
     await admin.query('ALTER DATABASE querymind_app OWNER TO qm_app')
   } finally {await admin.end()}
   const demo=await connect('querymind_demo')
-  try{await demo.query(fs.readFileSync(path.join(root,'infrastructure/database/demo.sql'),'utf8'))}finally{await demo.end()}
+  try{
+    // Seed once: re-running demo.sql would restore rows that users deleted through approved writes.
+    if(!(await demo.query("select to_regclass('commerce.orders') is not null as seeded")).rows[0].seeded)
+      await demo.query(fs.readFileSync(path.join(root,'infrastructure/database/demo.sql'),'utf8'))
+    await demo.query(fs.readFileSync(path.join(root,'infrastructure/database/writer.sql'),'utf8'))
+  }finally{await demo.end()}
   const app=await connect('querymind_app')
   try{
     const transfers=await app.query("SELECT format('ALTER TABLE %I.%I OWNER TO qm_app',n.nspname,c.relname) AS command FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r' AND c.relowner='qm_admin'::regrole")
     for(const item of transfers.rows)await app.query(item.command)
   }finally{await app.end()}
-  fs.writeFileSync(path.join(local,'db.env'),'APP_DATABASE_CONNECTION_STRING=Host=127.0.0.1;Port=55432;Database=querymind_app;Username=qm_app;Password='+secrets.app+';Maximum Pool Size=5\nDEMO_DATABASE_CONNECTION_STRING=Host=127.0.0.1;Port=55432;Database=querymind_demo;Username=qm_reader;Password='+secrets.reader+';Maximum Pool Size=5\n')
+  fs.writeFileSync(path.join(local,'db.env'),'APP_DATABASE_CONNECTION_STRING=Host=127.0.0.1;Port=55432;Database=querymind_app;Username=qm_app;Password='+secrets.app+';Maximum Pool Size=5\nDEMO_DATABASE_CONNECTION_STRING=Host=127.0.0.1;Port=55432;Database=querymind_demo;Username=qm_reader;Password='+secrets.reader+';Maximum Pool Size=5\nDEMO_WRITER_DATABASE_CONNECTION_STRING=Host=127.0.0.1;Port=55432;Database=querymind_demo;Username=qm_writer;Password='+secrets.writer+';Maximum Pool Size=5\n')
 }
 main().catch(error=>{console.error(error.message);process.exitCode=1})

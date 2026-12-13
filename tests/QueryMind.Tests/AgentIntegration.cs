@@ -14,6 +14,10 @@ public sealed class DatabaseFactAttribute : FactAttribute
 {
     public DatabaseFactAttribute() { if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APP_DATABASE_CONNECTION_STRING"))) Skip = "Requires migrated PostgreSQL application and demo databases."; }
 }
+public sealed class WriterFactAttribute : FactAttribute
+{
+    public WriterFactAttribute() { if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DEMO_WRITER_DATABASE_CONNECTION_STRING"))) Skip = "Requires the qm_writer demo connection from scripts/local-db.cjs."; }
+}
 public sealed class AgentIntegration
 {
     private sealed class FixtureFactory : ICloudChatFactory
@@ -33,14 +37,18 @@ public sealed class AgentIntegration
                 var turn = list.Count(m => m.Role == ChatRole.Assistant);
                 ChatMessage step = turn switch
                 {
-                    0 => new(ChatRole.Assistant, [new FunctionCallContent("v", "validate_sql", new Dictionary<string, object?> { { "sql", "SELECT count(*) FROM orders WHERE ordered_on > now() - interval '1 year'" } })]),
-                    1 when list.Last().Contents.OfType<FunctionResultContent>().Single().Result?.ToString()?.Contains("sql_rejected") == true =>
-                        new(ChatRole.Assistant, "```json\n{\"answer\":\"Orders\",\"sql\":\"SELECT * FROM orders WHERE id = 1 OR 1 = 1\"}\n```"),
+                    0 => new(ChatRole.Assistant, [new FunctionCallContent("v", "validate_sql", new Dictionary<string, object?> { { "sql", "SELECT missing_column FROM orders" } })]),
+                    1 when list.Last().Contents.OfType<FunctionResultContent>().Single().Result?.ToString()?.Contains("database_error") == true =>
+                        new(ChatRole.Assistant, "```json\n{\"answer\":\"Orders\",\"sql\":\"SELECT * FROM no_such_table\"}\n```"),
                     2 => new(ChatRole.Assistant, "{\"answer\":\"Orders from the last year\",\"sql\":\"SELECT id FROM orders WHERE id > 0 AND id IS NOT NULL ORDER BY id DESC LIMIT 5\"}"),
                     _ => new(ChatRole.Assistant, "unexpected")
                 };
                 return Task.FromResult(new ChatResponse(step) { Usage = new UsageDetails { TotalTokenCount = 5 } });
             }
+            if (question == "change data through the agent")
+                return Task.FromResult(list.Any(m => m.Role == ChatRole.Tool)
+                    ? new ChatResponse(new ChatMessage(ChatRole.Assistant, "unexpected"))
+                    : new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("w", "execute_sql", new Dictionary<string, object?> { { "sql", "UPDATE orders SET status = status WHERE id = 1" } })])));
             if (question == "save after approval") return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [new FunctionCallContent("save", "save_query", new Dictionary<string, object?> { { "title", "Approved query" }, { "sql", "SELECT id FROM orders LIMIT 1" } })])));
             var toolResults = list.Where(m => m.Role == ChatRole.Tool).ToList();
             ChatMessage reply = toolResults.Count switch
@@ -134,5 +142,54 @@ public sealed class AgentIntegration
         var replies = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => client.PostAsJsonAsync(path + "/approvals/" + id + "/confirm", new { })));
         Assert.All(replies, r => r.EnsureSuccessStatusCode());
         Assert.Single((await client.GetFromJsonAsync<JsonElement[]>(path + "/assets/query"))!);
+    }
+    [DatabaseFact]
+    public async Task AnyReadRunsDirectlyAndDatabaseErrorsAreReported()
+    {
+        await using var factory = App(10); using var client = factory.CreateClient(); var path = await SignIn(client);
+        var read = await client.PostAsJsonAsync(path + "/query", new { sql = "WITH c AS (SELECT DISTINCT customer_id FROM orders) SELECT count(*) AS customers, (SELECT max(id) FROM orders) AS last_order FROM c" });
+        read.EnsureSuccessStatusCode();
+        Assert.Equal(["customers", "last_order"], (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("columns").EnumerateArray().Select(x => x.GetString()));
+        var broken = await client.PostAsJsonAsync(path + "/query", new { sql = "SELECT missing_column FROM orders" });
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, broken.StatusCode);
+        Assert.Equal("database_error", (await broken.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString());
+    }
+    [WriterFact]
+    public async Task WritesRunOnlyAfterTheUserConfirms()
+    {
+        await using var factory = App(10); using var client = factory.CreateClient(); var path = await SignIn(client);
+        var table = "qm_probe_" + Guid.NewGuid().ToString("N")[..12];
+        async Task<JsonElement> Pending(string sql)
+        {
+            var response = await client.PostAsJsonAsync(path + "/query", new { sql });
+            Assert.True(response.StatusCode == System.Net.HttpStatusCode.Conflict, await response.Content.ReadAsStringAsync());
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("write_approval_required", body.GetProperty("code").GetString());
+            return body;
+        }
+        Task<HttpResponseMessage> Confirm(JsonElement pending) => client.PostAsJsonAsync(path + "/approvals/" + pending.GetProperty("approvalId").GetGuid() + "/confirm", new { });
+        Task<HttpResponseMessage> Read() => client.PostAsJsonAsync(path + "/query", new { sql = "SELECT count(*) AS n FROM " + table });
+
+        var create = await Pending("CREATE TABLE " + table + " (id int); INSERT INTO " + table + " VALUES (1), (2)");
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Read()).StatusCode); // nothing ran before confirmation
+        (await Confirm(create)).EnsureSuccessStatusCode();
+        var rows = await (await Read()).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(2, rows.GetProperty("rows")[0][0].GetInt32());
+
+        var declined = await Pending("DELETE FROM " + table);
+        Assert.Equal(System.Net.HttpStatusCode.NoContent, (await client.PostAsJsonAsync(path + "/approvals/" + declined.GetProperty("approvalId").GetGuid() + "/cancel", new { })).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await Confirm(declined)).StatusCode);
+        Assert.Equal(2, (await (await Read()).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("rows")[0][0].GetInt32());
+
+        // Ending the read-only transaction from inside the SQL does not let qm_reader write.
+        await Pending("COMMIT; DELETE FROM " + table);
+        Assert.Equal(2, (await (await Read()).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("rows")[0][0].GetInt32());
+
+        var agent = await (await client.PostAsJsonAsync(path + "/ask", new { text = "change data through the agent" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("write", agent.GetProperty("approvalOperation").GetString());
+        var updated = await (await client.PostAsJsonAsync(path + "/approvals/" + agent.GetProperty("approvalId").GetGuid() + "/confirm", new { })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1, updated.GetProperty("affectedRows").GetInt32());
+
+        (await Confirm(await Pending("DROP TABLE " + table))).EnsureSuccessStatusCode();
     }
 }
