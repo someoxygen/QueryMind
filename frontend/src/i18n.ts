@@ -4,7 +4,6 @@ const en = {
     "Ask in plain language; the assistant writes and checks the SQL for you.",
   sub_sql:
     "Write any PostgreSQL. Reads run directly, changes wait for your confirmation.",
-  sub_databases: "Connected data sources for this workspace.",
   sub_schema: "Tables, columns and how they relate.",
   sub_history: "Queries you ran recently.",
   sub_query: "Queries you saved for later.",
@@ -116,13 +115,26 @@ const en = {
   provider_request_rejected:
     "The AI provider rejected the request. Check the API key and model settings.",
   security: "Changes require your confirmation",
+  sub_databases: "Choose the database every screen and the assistant work on.",
+  database_unreachable: "The database could not be reached",
+  private_host_blocked:
+    "Local and private network addresses are not allowed on this server (CUSTOM_DATABASE_ALLOW_PRIVATE_HOSTS).",
+  app_database_blocked:
+    "QueryMind's own application database cannot be connected.",
+  user_databases_disabled: "Connecting databases is turned off on this server.",
+  database_host_unknown: "The host name could not be resolved.",
+  invalid_database_host: "Enter a valid host name or IP address.",
+  invalid_database_port: "Enter a port between 1 and 65535.",
+  invalid_database_name: "Enter a valid database and display name.",
+  invalid_database_login: "Enter a valid username and password.",
+  invalid_ssl_mode: "Choose an SSL mode.",
+  invalid_schema: "Choose a schema this login can use.",
 };
 const tr: typeof en = {
   sub_assistant:
     "Sorunuzu günlük dille yazın; asistan SQL'i yazıp sizin için doğrular.",
   sub_sql:
     "Her türlü PostgreSQL yazın. Okumalar hemen çalışır, değişiklikler onayınızı bekler.",
-  sub_databases: "Bu çalışma alanına bağlı veri kaynakları.",
   sub_schema: "Tablolar, kolonlar ve aralarındaki ilişkiler.",
   sub_history: "Son çalıştırdığınız sorgular.",
   sub_query: "Sonra kullanmak için kaydettiğiniz sorgular.",
@@ -233,6 +245,19 @@ const tr: typeof en = {
   provider_request_rejected:
     "AI sağlayıcısı isteği reddetti. API anahtarını ve model ayarlarını kontrol edin.",
   security: "Değişiklikler onayınızla çalışır",
+  sub_databases: "Bütün ekranların ve asistanın çalışacağı veritabanını seçin.",
+  database_unreachable: "Veritabanına ulaşılamadı",
+  private_host_blocked:
+    "Bu sunucuda yerel ve özel ağ adreslerine izin verilmiyor (CUSTOM_DATABASE_ALLOW_PRIVATE_HOSTS).",
+  app_database_blocked: "QueryMind'ın kendi uygulama veritabanı bağlanamaz.",
+  user_databases_disabled: "Bu sunucuda veritabanı bağlama kapalı.",
+  database_host_unknown: "Sunucu adı çözümlenemedi.",
+  invalid_database_host: "Geçerli bir sunucu adı veya IP adresi girin.",
+  invalid_database_port: "1 ile 65535 arasında bir port girin.",
+  invalid_database_name: "Geçerli bir veritabanı adı ve görünen ad girin.",
+  invalid_database_login: "Geçerli bir kullanıcı adı ve parola girin.",
+  invalid_ssl_mode: "Bir SSL modu seçin.",
+  invalid_schema: "Bu kullanıcının erişebildiği bir şema seçin.",
 };
 export const i18n = createI18n({
   legacy: false,

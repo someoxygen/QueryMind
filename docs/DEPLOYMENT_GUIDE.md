@@ -8,3 +8,5 @@
 7. For local Linux containers set QM_OWNER_PASSWORD, QM_APP_PASSWORD, QM_READER_PASSWORD and QM_WRITER_PASSWORD to independent random hexadecimal secrets in .env. Run `docker compose up -d postgres`. Set APP_DATABASE_CONNECTION_STRING for the local shell using the qm_app login at localhost:55433 and apply the migration in step 3. Apply vector.sql using psql. Run `docker compose up -d api`, then run Vite locally. The initialization SQL runs on first volume creation.
 
 No public deployment was performed. TLS is provided by the hosting services. There is no external worker or keep-alive job.
+
+User databases: set ENABLE_CUSTOM_DATABASE_CONNECTIONS=true and DATA_ENCRYPTION_KEY to 32 random bytes in base64 (for example `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`) to let users connect their own PostgreSQL databases. Keep CUSTOM_DATABASE_ALLOW_PRIVATE_HOSTS=false on a hosted instance so connections cannot reach loopback, private networks or metadata services. Changing DATA_ENCRYPTION_KEY makes stored logins unreadable; users must connect again. Apply the UserDatabases migration with the dotnet-ef command in step 3.

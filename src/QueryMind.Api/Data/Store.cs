@@ -57,6 +57,7 @@ public sealed class Store(DbContextOptions<Store> options) : IdentityDbContext<I
         model.Entity<QueryMind.Intelligence.IndexJob>().HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
         model.Entity<QueryMind.Intelligence.IndexJob>().HasIndex(x => new { x.Status, x.CreatedAt });
         model.Entity<QueryMind.Commerce.TargetRegistration>().HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId);
+        model.Entity<QueryMind.Commerce.TargetRegistration>().HasIndex(x => x.WorkspaceId).IsUnique();
         model.Entity<QueryMind.Intelligence.ConversationTurn>().HasIndex(t => new { t.WorkspaceId, t.UserId, t.ConversationId, t.Id });
         model.Entity<QueryMind.Intelligence.ConversationTurn>().HasOne<Workspace>().WithMany().HasForeignKey(t => t.WorkspaceId);
         model.Entity<QueryMind.Mcp.McpGrant>().HasIndex(g => g.Digest).IsUnique();

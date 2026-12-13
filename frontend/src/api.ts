@@ -19,9 +19,35 @@ export interface Overview {
   cities: Dataset;
   recent: Dataset;
 }
+export interface DatabaseInfo {
+  name: string;
+  host: string;
+  port: number;
+  database: string;
+  schema: string;
+}
+// A workspace either has a connected database or uses the synthetic demo.
 export interface Workspace {
   id: string;
   name: string;
+  database?: DatabaseInfo | null;
+}
+export interface DatabaseSummary {
+  demo: boolean;
+  name: string;
+  database: string;
+  schema: string;
+  host: string | null;
+  port: number | null;
+  size: number;
+  version: string;
+  tables: {
+    name: string;
+    kind: string;
+    rows: number;
+    bytes: number;
+    columns: number;
+  }[];
 }
 export interface Asset {
   id: string;

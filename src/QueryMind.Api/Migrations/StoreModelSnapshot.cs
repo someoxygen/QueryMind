@@ -17,7 +17,7 @@ namespace QueryMind.Api.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -224,15 +224,30 @@ namespace QueryMind.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Database")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("EncryptedLogin")
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("Endpoint")
+                    b.Property<string>("Host")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Port")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Schema")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SslMode")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -241,7 +256,8 @@ namespace QueryMind.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("WorkspaceId");
+                    b.HasIndex("WorkspaceId")
+                        .IsUnique();
 
                     b.ToTable("TargetRegistration");
                 });

@@ -505,3 +505,16 @@ kbd.composer-hint { padding: 2px 7px; border: 1px solid var(--border); border-ra
 [data-theme="dark"] .metrics article:nth-child(2) .metricIcon { background: #1d3a2e; color: #7ddcaf; }
 [data-theme="dark"] .metrics article:nth-child(3) .metricIcon { background: #1f2f4d; color: #9cbcf5; }
 [data-theme="dark"] .metrics article:nth-child(4) .metricIcon { background: #42291f; color: #f3ad8c; }
+
+/* Database selection */
+.source-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--ok-wash); color: var(--ok); }
+.source-badge.demo { background: var(--soft); color: var(--muted); }
+.source-note { margin: 12px 0 0; }
+.source-list li.current { border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); background: var(--wash); }
+.source-icon { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--ok-wash); color: var(--ok); flex: none; }
+.source-icon.demo { background: var(--soft); color: var(--muted); }
+.source-text { display: grid; gap: 1px; min-width: 0; }
+.source-text small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-form .banner, .connect-actions { grid-column: 1 / -1; }
+.connect-form .banner { margin: 0; }
+.source-list li > .status-pill { margin-left: auto; }
