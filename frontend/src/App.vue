@@ -287,14 +287,13 @@ function nav(id: string) {
   void router.push("/" + id);
 }
 watch(page, () => operation(load));
-onMounted(() =>
-  operation(async () => {
-    await load();
-    providers.value = (
-      await api<{ providers: { provider: string }[] }>("/status")
-    ).providers.map((p) => p.provider);
-  }),
-);
+onMounted(() => {
+  void operation(load);
+  // Provider status is informational: loading it must not hold the busy flag, or early navigation clicks are dropped.
+  api<{ providers: { provider: string }[] }>("/status")
+    .then((s) => (providers.value = s.providers.map((p) => p.provider)))
+    .catch(() => undefined);
+});
 async function login() {
   if (register.value)
     await api("/auth/register", {
