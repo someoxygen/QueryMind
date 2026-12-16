@@ -41,6 +41,7 @@ builder.Services.AddScoped<CommerceDb>();
 builder.Services.AddScoped<UserDatabases>();
 builder.Services.AddScoped<Knowledge>();
 builder.Services.AddHostedService<RetentionWorker>();
+builder.Services.AddSingleton<IndexSignal>();
 builder.Services.AddHostedService<IndexWorker>();
 builder.Services.AddSingleton<ICloudChatFactory, CloudChatFactory>();
 builder.Services.AddHttpClient("cloud-chat").ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

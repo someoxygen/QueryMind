@@ -5,11 +5,12 @@ Reviewed official documentation on 2026-12-07. Provider pages describe service a
 |---|---|---|
 | Gemini | [Pricing](https://ai.google.dev/gemini-api/docs/pricing), [function calling](https://ai.google.dev/gemini-api/docs/function-calling) | In AI Studio create a key for an unbilled project. Check the exact model and modality in the free column. Review free-tier data use before sending synthetic questions. |
 | Groq | [Free plan limits](https://console.groq.com/docs/rate-limits), [tool use](https://console.groq.com/docs/tool-use) | Check organization plan, model-specific limits and local tool support in console before creating a key. |
-| Neon | [Plan details](https://neon.com/pricing) | Select Free. Current page lists 100 CU-hours monthly per project, 1 GB storage and 5 GB egress per project. |
+| Neon | [Plan details](https://neon.com/pricing) | Select Free. Current page lists 100 CU-hours monthly per project, 1 GB storage and 5 GB egress per project. Compute suspends after 5 idle minutes; the API must not poll the database. |
+| Northflank | [Pricing](https://northflank.com/pricing) | Sandbox: 2 services, 2 jobs, 1 database, always-on compute, resources up to $20 a month (reviewed 2026-12-14). Requires a payment method for verification; the owner accepted this on 2026-12-14. Stay inside the Sandbox allowance. |
 | Render | [Free services](https://render.com/docs/free) | Free instance only. Allow idle spin-down, cold starts and ephemeral files. Do not enable paid overages. |
 | Cloudflare Pages | [Limits](https://developers.cloudflare.com/pages/platform/limits/) | Static assets and free subdomain. Check build and asset limits before publishing. |
 
-Free tier describes a hosted service's billing terms. Open source describes the rights granted by a software license. Application token limits cannot guarantee provider-side billing. Never add a payment method for this deployment. Recheck commercial terms for the intended use before publishing. No account billing status or commercial entitlement has been certified by this research.
+Free tier describes a hosted service's billing terms. Open source describes the rights granted by a software license. Application token limits cannot guarantee provider-side billing. Do not add a payment method except Northflank's account verification, and never enable paid resources. Recheck commercial terms for the intended use before publishing. No account billing status or commercial entitlement has been certified by this research.
 
 ## Model and hosting evidence
 

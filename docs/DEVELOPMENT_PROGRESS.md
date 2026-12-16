@@ -140,3 +140,30 @@ Follow-up (same day): shared read-only servers such as the public RNAcentral dat
   - Playwright: 4 passed.
   - permissions, evaluate, smoke, mcp-smoke and scan all passed.
 - **Outstanding.** The CI run on GitHub must be confirmed after the branch is pushed. Docker build and image scan were not run locally.
+
+## Always-on hosting preparation: Northflank + Neon + Cloudflare Pages, 2026-12-14
+
+- **Target.** API on a Northflank Sandbox service (always on), PostgreSQL 17 + pgvector on Neon Free, frontend on Cloudflare Pages. Render's free service sleeps after 15 idle minutes; Oracle Always Free had no A1 capacity for the owner. Northflank requires a payment method for verification, which the owner accepted; FREE_TIER_SETUP.md records this.
+- **Idle database traffic.** `IndexWorker` polled `IndexJob` every 15 s, which would keep a Neon compute awake (about 186 CU-hours a month against 100 included). It now waits on `IndexSignal`, which `POST /jobs/index` raises after committing a job. The worker still drains the queue at startup, every six hours, and one minute after a failed check. Generated connection strings use `Connection Idle Lifetime=60`, so the pool closes idle connections.
+- **Neon setup.** `scripts/neon-setup.cjs` uses the owner connection string from `NEON_OWNER_URL` and does the following:
+  - Creates `qm_app`, `qm_reader` and `qm_writer` with SQL, so they are not members of `neon_superuser`. Their passwords are kept in `.local/neon.json`.
+  - Creates both databases, pgvector and the commerce demo (`demo.sql`, `writer.sql`).
+  - Applies the EF migrations and `vector.sql` as `qm_app`.
+  - Writes the runtime connection strings, with `SSL Mode=VerifyFull`, to `.local/neon.env`.
+  - On a rerun it only resets passwords on existing roles, because restating NOSUPERUSER needs a superuser.
+- **Other.** `Dockerfile` exposes 8080. `frontend/.node-version` pins Node 24 for Pages. DEPLOYMENT_GUIDE.md describes the three services and the variables, including `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`, so the per-IP rate limit sees client addresses behind Northflank's load balancer.
+
+Verification:
+
+- After loading `scripts/env.ps1` with the local database running, `dotnet test -c Release` passed 136 tests. One test is new: `IndexSignalWakesOnceForQueuedJobsAndOtherwiseWaits`. `dotnet build -c Release` reported no warnings.
+- `scripts/neon-setup.cjs` ran twice against a throwaway local PostgreSQL 17 cluster. The cluster's owner had LOGIN CREATEROLE CREATEDB and no superuser. For that copy only, SSL was off and the Neon host check was bypassed. pgvector was preinstalled in template1, because the local build does not mark it trusted, while Neon allows it.
+  - `qm_reader` read 5000 orders. It was refused INSERT (read-only transaction) and refused CONNECT to `querymind_app`.
+  - `qm_writer` could insert into `commerce` and was refused `querymind_app`.
+  - `qm_app` owned the 19 tables, including `knowledge_embeddings`, and is neither superuser nor CREATEROLE.
+- The Release API ran against that cluster with `log_statement=all`. `/health`, `/api/v1/overview` and `/api/v1/status` returned 200. After the startup queue check and those requests, the log showed no statements for about four minutes, and `pg_stat_activity` showed no open `qm_*` connections.
+
+Outstanding:
+
+- Not yet done on real services: provisioning, the TLS `VerifyFull` connection to Neon, Neon suspend and resume, the Northflank build and memory headroom on a 512 MB plan, Pages build with `VITE_API_ORIGIN`, CORS and `X-Forwarded-For` handling.
+- Bearer-token keys are still stored in the container, so each redeploy signs users out.
+- Playwright was not rerun.
