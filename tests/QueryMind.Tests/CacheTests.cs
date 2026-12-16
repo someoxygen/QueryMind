@@ -13,4 +13,14 @@ public class CacheTests
         Assert.NotEqual(Key(w, "u", model), Key(w, "v", model));
         Assert.NotEqual(Key(w, "u", model), Key(w, "u", model with { Model = "two" }));
     }
+
+    [Fact]
+    public async Task IndexSignalWakesOnceForQueuedJobsAndOtherwiseWaits()
+    {
+        var signal = new IndexSignal();
+        Assert.False(await signal.Wait(TimeSpan.FromMilliseconds(20), CancellationToken.None));
+        signal.Notify(); signal.Notify();
+        Assert.True(await signal.Wait(TimeSpan.Zero, CancellationToken.None));
+        Assert.False(await signal.Wait(TimeSpan.FromMilliseconds(20), CancellationToken.None));
+    }
 }

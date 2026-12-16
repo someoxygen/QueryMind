@@ -17,7 +17,7 @@ public static class JobRoutes
 {
     public static void MapJobs(this RouteGroupBuilder routes)
     {
-        routes.MapPost("/jobs/index", async (Guid workspaceId, ClaimsPrincipal user, Store db, SemanticSearch search, CancellationToken ct) =>
+        routes.MapPost("/jobs/index", async (Guid workspaceId, ClaimsPrincipal user, Store db, SemanticSearch search, IndexSignal signal, CancellationToken ct) =>
         {
             if (!search.Available) return Results.Json(new { code = "free_ai_unavailable" }, statusCode: 503);
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -25,23 +25,37 @@ public static class JobRoutes
             var running = await db.Set<IndexJob>().FirstOrDefaultAsync(j => j.WorkspaceId == workspaceId && (j.Status == "pending" || j.Status == "running"), ct);
             if (running != null) return Results.Ok(new { running.Id, running.Status });
             var job = new IndexJob { WorkspaceId = workspaceId, UserId = user.FindFirstValue(ClaimTypes.NameIdentifier)! };
-            db.Add(job); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return Results.Ok(new { job.Id, job.Status });
+            db.Add(job); await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+            signal.Notify();
+            return Results.Ok(new { job.Id, job.Status });
         });
         routes.MapGet("/jobs", (Guid workspaceId, Store db, CancellationToken ct) => db.Set<IndexJob>().Where(j => j.WorkspaceId == workspaceId).OrderByDescending(j => j.CreatedAt).Take(20).Select(j => new { j.Id, j.Status, j.CreatedAt, j.CompletedAt }).ToListAsync(ct));
     }
 }
-public sealed class IndexWorker(IServiceScopeFactory scopes, IConfiguration settings, ILogger<IndexWorker> logger) : BackgroundService
+// Wakes the worker when a job is queued, so an idle API sends no queries and a scale-to-zero database (Neon Free) can suspend.
+public sealed class IndexSignal
 {
+    private readonly SemaphoreSlim pending = new(0, 1);
+    public void Notify() { try { pending.Release(); } catch (SemaphoreFullException) { } }
+    public Task<bool> Wait(TimeSpan timeout, CancellationToken ct) => pending.WaitAsync(timeout, ct);
+}
+public sealed class IndexWorker(IServiceScopeFactory scopes, IConfiguration settings, IndexSignal signal, ILogger<IndexWorker> logger) : BackgroundService
+{
+    // Without a signal the queue is still checked at startup and at this interval, which covers jobs queued by another instance.
+    private static readonly TimeSpan IdleCheck = TimeSpan.FromHours(6);
+    private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (string.IsNullOrWhiteSpace(settings["APP_DATABASE_CONNECTION_STRING"])) return;
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
-            try { await ProcessOne(stoppingToken); } catch (Exception) when (!stoppingToken.IsCancellationRequested) { logger.LogWarning("Index job polling deferred."); }
+            var wait = IdleCheck;
+            try { while (await ProcessOne(stoppingToken)) { } }
+            catch (Exception) when (!stoppingToken.IsCancellationRequested) { logger.LogWarning("Index job polling deferred."); wait = RetryAfterFailure; }
+            try { await signal.Wait(wait, stoppingToken); } catch (OperationCanceledException) { return; }
         }
     }
-    private async Task ProcessOne(CancellationToken ct)
+    private async Task<bool> ProcessOne(CancellationToken ct)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<Store>();
@@ -49,7 +63,7 @@ public sealed class IndexWorker(IServiceScopeFactory scopes, IConfiguration sett
         await jobs.Where(j => j.Status == "running" && j.StartedAt < DateTime.UtcNow.AddMinutes(-15)).ExecuteUpdateAsync(s => s.SetProperty(j => j.Status, "interrupted").SetProperty(j => j.CompletedAt, DateTime.UtcNow), ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var job = await jobs.FromSqlRaw("""SELECT * FROM "IndexJob" WHERE "Status"='pending' ORDER BY "CreatedAt" LIMIT 1 FOR UPDATE SKIP LOCKED""").AsAsyncEnumerable().FirstOrDefaultAsync(ct);
-        if (job == null) return;
+        if (job == null) return false;
         job.Status = "running"; job.StartedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         try
         {
@@ -65,5 +79,6 @@ public sealed class IndexWorker(IServiceScopeFactory scopes, IConfiguration sett
         catch (ProviderQuotaException) { job.Status = "quota_exhausted"; }
         catch (Exception) when (!ct.IsCancellationRequested) { job.Status = "failed"; }
         job.CompletedAt = DateTime.UtcNow; await db.SaveChangesAsync(ct);
+        return true;
     }
 }
