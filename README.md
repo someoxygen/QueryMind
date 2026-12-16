@@ -1,84 +1,135 @@
 # QueryMind
 
-**Turn Your Data Into Answers**
+[![CI](https://github.com/someoxygen/QueryMind/actions/workflows/ci.yml/badge.svg)](https://github.com/someoxygen/QueryMind/actions/workflows/ci.yml)
 
-QueryMind is a bilingual database analytics workspace built with ASP.NET Core 10, Vue 3 and PostgreSQL. Open the commerce demo to explore a year of synthetic sales. Sign in to inspect the schema, run read-only SQL, save reports and assemble dashboards. AI is optional.
+**Turn your data into answers.** Ask a question in English or Turkish, review the SQL the assistant proposes, run it, and keep the result as a report or dashboard.
 
-![English commerce workspace with sales indicators, revenue trend, geographical ranking and recent orders](docs/overview.png)
+**Live demo: [querymind-clx.pages.dev](https://querymind-clx.pages.dev)**
 
-## Run locally on Windows
+The overview is open to everyone. Create an account to use the assistant, the SQL editor and the rest of the workspace. The demo database holds a year of synthetic sales data, and no real customers appear in it.
 
-Install the .NET 10 SDK, a current Node.js LTS with npm, Git and PowerShell. The development scripts provision PostgreSQL 17 and pgvector inside the ignored .local directory. No AI key, Docker Desktop or cloud account is needed for the manual demo.
+![QueryMind overview with sales indicators, a revenue trend, revenue by city and recent orders](docs/overview.png)
+
+## What you can do
+
+- **Ask questions.** The assistant finds the relevant tables, writes PostgreSQL, checks it against the database and shows each step as it works. Follow-up questions keep the conversation's context.
+- **Write SQL yourself.** The Monaco editor accepts any PostgreSQL query, including joins, CTEs and window functions. Results export to CSV or JSON.
+- **Change data deliberately.** SQL that modifies data or schema never runs straight away. You see the statement and confirm or cancel it.
+- **Connect your own PostgreSQL database**, where the server enables it. Each connected database gets a separate workspace.
+- **Keep your work.** Save queries and reports, combine reports into dashboards, and return to your query history. Workspaces can be shared with other registered users.
+- **Keep a searchable knowledge base.** Store definitions and imported Markdown next to your queries. The assistant does not read imported documents.
+- **Use it from other AI tools.** An MCP server gives external clients scoped, expiring access to a workspace.
+
+The interface is available in English and Turkish, with light and dark themes.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Browser[Vue app<br/>Cloudflare Pages] --> API[ASP.NET Core API<br/>Northflank]
+    Client[External MCP client] -->|scoped token| API
+    API -->|qm_app| App[(Application database<br/>Neon)]
+    API -->|qm_reader: queries| Demo[(Demo database<br/>Neon)]
+    API -->|qm_writer: confirmed changes| Demo
+    API --> Own[(Connected databases)]
+    API --> AI[Gemini, then Groq]
+```
+
+### From question to answer
+
+1. **Context.** QueryMind retrieves the relevant table descriptions, built-in business definitions and similar questions from the workspace, using PostgreSQL full-text search and pgvector.
+2. **Draft.** The model writes SQL and validates it with tools. Database errors go back to it for a limited number of corrections.
+3. **Review.** You see the proposed SQL and decide whether to run it.
+4. **Memory.** SQL you run becomes an example for similar questions later.
+
+If Gemini fails or reaches its limit, the request moves to Groq. Without any AI provider, everything except the assistant still works.
+
+### How data is protected
+
+- **Queries are read-only.** They run in a read-only transaction, on the demo as `qm_reader`, a role with no write access. Results stop at 1,000 rows or 2 MB.
+- **Changes need confirmation.** A confirmation belongs to one user and workspace and expires after 10 minutes. On the demo, confirmed SQL runs as `qm_writer`, which cannot reach the application database.
+- **Workspaces are isolated.** Every workspace request checks the signed-in user's membership.
+- **Connected database logins are encrypted** with AES-GCM and never sent to AI providers. Private network addresses are blocked by default.
+
+### What AI providers receive
+
+Gemini and Groq can receive your question, recent conversation turns, table and column names, and SQL from the workspace's history and saved queries. For the demo database, prompts can also include short value lists such as order statuses and cities; set `AI_RAG_SHARE_COLUMN_VALUES=false` to leave the lists out. For a connected database, query results are not sent, but values written into questions or SQL are. Imported documents are never sent. Free-tier providers may use submitted data to improve their products, so do not put confidential information in your questions.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Frontend | Vue 3, TypeScript, Vite, Tailwind CSS, ECharts, Monaco Editor |
+| API | .NET 10, ASP.NET Core Identity, Entity Framework Core, Npgsql |
+| Data | PostgreSQL 17, pgvector |
+| AI | Microsoft.Extensions.AI, Gemini, Groq |
+| Integration | Model Context Protocol C# SDK over HTTP and stdio |
+| Operations | Docker, GitHub Actions, Serilog, OpenTelemetry |
+
+## Run it locally
+
+You need Windows with PowerShell, Git, the .NET 10 SDK and Node.js 24. The scripts install PostgreSQL and pgvector inside the project's ignored `.local` folder, so Docker and cloud accounts are not required.
 
 ```powershell
+git clone https://github.com/someoxygen/QueryMind.git
+cd QueryMind
 ./scripts/setup.ps1
 ./scripts/start.ps1
 ```
 
-Open **http://127.0.0.1:5173**. The API listens at http://127.0.0.1:5080 and the local database at 127.0.0.1:55432. For development testing while both servers are running:
+Open <http://127.0.0.1:5173>. The API runs on port 5080 and PostgreSQL on port 55432.
+
+Run the same checks as CI before pushing:
 
 ```powershell
 ./scripts/test.ps1
 ```
 
-Local setup creates separate application and demo databases, generates individual login secrets, applies EF migrations, and seeds 500 customers, 250 products, 5,000 orders and 15,000 items. Re-running setup preserves the deterministic dataset. Use /#/welcome for the landing page. The overview is public and reads only synthetic aggregates and recent synthetic orders.
+## Configuration
 
-## Features
+Setup creates `.env` from [.env.example](.env.example), which describes every setting. The main ones are:
 
-- ASP.NET Core Identity registration, sign-in, expiring bearer and refresh tokens. Owners can rename workspaces and add existing registered users.
-- Read-only PostgreSQL projections and reviewed analytical templates for aggregation, joins, returns, inventory and customer metrics. The manual editor uses Monaco. Results support CSV and JSON downloads.
-- KPI cards, ECharts, editable report collections, shared dashboards, query history, saved queries and EN/TR interface with light and dark themes.
-- Captured connection metadata, bilingual definitions, Markdown import, chunking, PostgreSQL full-text retrieval, model-isolated pgvector search and reciprocal rank fusion.
-- Microsoft.Extensions.AI chat adapters for Gemini and Groq, native tool dispatch, bounded multi-step orchestration, schema correction, conversation context, SSE events, token tracking and administrator-confirmed free-model routing.
-- Official MCP C# SDK for HTTP and stdio. A fixed subprocess provides analytics tools. The HTTP server supports expiring, revocable workspace credentials and a separate query permission.
-- Server-side observability with Serilog, OpenTelemetry instrumentation, workspace audits, rate limiting and an in-host cleanup worker.
+| Setting | Purpose |
+|---|---|
+| `GEMINI_*`, `GROQ_*` | API keys, models and free-plan confirmations. Leave the keys blank to turn AI off. |
+| `AI_MAX_USER_REQUESTS_PER_DAY`, `AI_MAX_GLOBAL_REQUESTS_PER_DAY` | Daily AI limits per user and for the whole site. |
+| `DEMO_WRITER_DATABASE_CONNECTION_STRING` | Allows confirmed changes to the demo. Leave it unset on a server to keep the demo read-only. |
+| `ENABLE_CUSTOM_DATABASE_CONNECTIONS`, `DATA_ENCRYPTION_KEY` | Let users connect their own databases. |
+| `ADMIN_USER_ID` | Gives one registered user the administration controls. |
 
-## Architecture
+AI runs only on models an administrator has confirmed as free. Each confirmation lasts 30 days: after that, the provider turns off until `GEMINI_VERIFIED_ON` or `GROQ_VERIFIED_ON` is renewed. See [free-tier setup](docs/FREE_TIER_SETUP.md).
 
-```mermaid
-flowchart LR
-    Vue[Vue workspace] --> API[ASP.NET Core modular monolith]
-    API --> Identity[(Identity, workspaces and usage)]
-    API --> Gateway[Read-only SQL gateway]
-    Gateway --> Commerce[(Commerce PostgreSQL)]
-    API --> Agent[Bounded AI orchestrator]
-    Agent --> Retrieval[Full-text and pgvector retrieval]
-    Retrieval --> Identity
-    Agent --> Router[Verified free model registry]
-    Agent --> Client[MCP client]
-    Client --> Utility[Stdio analytics server]
-    Inspector[External MCP client] --> Protocol[Scoped HTTP MCP]
-    Protocol --> Gateway
-```
+Keep secrets out of `VITE_` variables, because they are published with the frontend.
 
-The API, Data, Commerce, Intelligence and MCP modules share one deployment. Vite serves the frontend locally and emits static files for hosting. The application database owns identity, reports, credentials and AI usage. The commerce role has read-only access to the synthetic target. The [architecture notes](docs/ARCHITECTURE.md) and [decisions](docs/adr) describe the trust boundaries.
+## Deployment
 
-## AI, RAG and MCP
+The live demo runs on free plans:
 
-The assistant receives the authenticated user's workspace context. It can inspect schema and definitions, retrieve approved SQL examples and ask the MCP utility for calculations. Each round reserves quota before calling a provider. The application validates proposed SQL and presents it for human review. Follow-up requests carry the conversation ID. Open AI usage to inspect the provider, model and token records.
+| Part | Service | When idle |
+|---|---|---|
+| Frontend | Cloudflare Pages | Always available |
+| API | Northflank | Keeps running |
+| PostgreSQL | Neon | Pauses, then resumes on the next query |
 
-The knowledge index separates workspaces and embedding models. Imported business documents remain local. Cloud embedding is limited to synthetic schema and application-authored definitions. See the [AI configuration](docs/AI_ARCHITECTURE.md), [RAG guide](docs/RAG_GUIDE.md), [MCP guide](docs/MCP_GUIDE.md) and [API reference](docs/API_DOCUMENTATION.md).
+Pushing to `master` rebuilds the API and the frontend. Database migrations are applied separately with `scripts/neon-setup.cjs`. The [deployment guide](docs/DEPLOYMENT_GUIDE.md) covers the full setup.
 
-## Zero-Cost Mode and configuration
+## Current limits
 
-Zero-Cost Mode is always enforced. Blank credentials, missing free-model approvals, expired reviews and unconfirmed billing disable cloud calls. Copy .env.example through setup, then configure only approved services. Gemini chat and embedding use GEMINI_API_KEY. Groq fallback uses GROQ_API_KEY. Never put keys in VITE_ variables. Local SQL, history, reports and dashboards work with both providers disabled.
+- Only PostgreSQL is supported.
+- Everyone shares the same demo database, so a confirmed change there is visible to all users.
+- A connected database cannot be edited or removed from the interface yet.
+- Redeploying the API signs everyone out.
+- The assistant can misread a question. Check its SQL before relying on the result.
 
-Application token limits cannot guarantee provider-side billing. Administrators must verify an unbilled account, the exact model, its capabilities, current free quota and data-use terms. The application never creates subscriptions or requests a billing upgrade. Hosting free tiers have separate storage, compute, request and build limits. See the [free-tier review](docs/FREE_TIER_SETUP.md) and [dependency license inventory](docs/DEPENDENCIES.md).
+## Documentation
 
-ADMIN_USER_ID can name an existing Identity user by immutable ID. This enables protected account-lock and approved-provider controls in Settings. Private database registrations additionally require development mode, a stable encryption key, an operator-configured endpoint and an eligible read-only role. See [private connections](docs/PRIVATE_CONNECTIONS.md).
-
-## Verification and deployment
-
-The test suite includes xUnit, real PostgreSQL and pgvector, deterministic chat and embedding transports, HTTP and stdio MCP checks, Vitest, Playwright and a 40-question bilingual evaluation corpus. See the [AI evaluation](docs/AI_EVALUATION.md), [security verification](docs/SECURITY_TEST_REPORT.md) and [development status](docs/DEVELOPMENT_PROGRESS.md) for the measured results and outstanding scope.
-
-A multi-stage Dockerfile, Compose, a Render Free blueprint, Cloudflare Pages routing and GitHub Actions are included. Configure Neon, Render and Pages following the [deployment guide](docs/DEPLOYMENT_GUIDE.md). No hosted deployment or paid resource has been created.
-
-## Known limits and roadmap
-
-The manual editor supports a restricted projection grammar plus built-in aggregate templates. Free-form CTEs, arbitrary joins and general PostgreSQL expressions require a verified AST-based extension. The local assistant currently combines bounded conversation history, schema tools and a synthetic glossary. The Gemini and Groq adapters were exercised against recorded HTTP responses. Cloud-provider compatibility and real model accuracy require a live account check. Hosting and ephemeral key behavior require deployment verification. Imported custom documents have local lexical retrieval. External private-target connectivity needs an approved test server.
-
-Post-MVP work includes additional SQL dialects, query optimization, migration assistance, scheduling, GraphRAG, forecasting, anomaly detection, cross-database metrics, user-selected models, advanced team roles and additional MCP integrations.
+- [API reference](docs/API_DOCUMENTATION.md)
+- [MCP guide](docs/MCP_GUIDE.md)
+- [AI design](docs/AI_ARCHITECTURE.md) and [evaluation](docs/AI_EVALUATION.md)
+- [Security guide](docs/SECURITY_GUIDE.md) and [vulnerability reporting](SECURITY.md)
+- [Development progress](docs/DEVELOPMENT_PROGRESS.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
-QueryMind is distributed under the [MIT license](LICENSE). Third-party components retain their respective licenses.
+[MIT](LICENSE). Third-party components keep their own licenses; see [dependencies](docs/DEPENDENCIES.md).

@@ -174,3 +174,12 @@ Outstanding:
 - **Change.** `ci.yml` pulls the image from `mirror.gcr.io`, which needs no login. `docker-compose.yml` is unchanged.
 - **Verification.** Anonymous manifest requests to both registries returned 200 with the same digest, `sha256:5b07d56d…0739061`.
 - **Outstanding.** The CI run must be confirmed on GitHub after the push.
+
+## Public deployment and README, 2026-12-17
+
+- **Live.** Frontend https://querymind-clx.pages.dev (Cloudflare Pages), API `https://p01--querymindservice--v6x7hvwccsbc.code.run` (Northflank, Europe West, 512 MB), PostgreSQL on Neon.
+- **README.** Rewritten for the current behaviour: unrestricted SQL with confirmation for changes, connected databases, the hosted services and the 30-day AI confirmation. DEPLOYMENT_GUIDE.md no longer uses `querymind.pages.dev` as an example, because that site belongs to someone else.
+
+Verification: live `/health`, `/api/v1/status` (Gemini and Groq listed) and `/api/v1/overview` returned 200. A CORS preflight was accepted from the Pages origin and from none of five other origins tried. Chromium loaded the public overview with data and no console errors. All relative README links resolve.
+
+Outstanding: registration, sign-in, queries and the assistant on the live site; Neon suspend and resume; memory use under load; client addresses behind the load balancer. ARCHITECTURE.md and PRIVATE_CONNECTIONS.md still describe the earlier restricted design.

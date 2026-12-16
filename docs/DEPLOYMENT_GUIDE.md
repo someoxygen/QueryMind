@@ -33,7 +33,7 @@ The API sends no database queries while idle: the embedding worker is woken by `
    | Variable | Value |
    |---|---|
    | `APP_DATABASE_CONNECTION_STRING`, `DEMO_DATABASE_CONNECTION_STRING`, `DEMO_WRITER_DATABASE_CONNECTION_STRING` | From `.local/neon.env` |
-   | `FRONTEND_ORIGIN` | The exact Pages origin, for example `https://querymind.pages.dev` (no trailing slash) |
+   | `FRONTEND_ORIGIN` | The Pages origin, exactly as Cloudflare shows it, for example `https://<project>.pages.dev` (no trailing slash). Cloudflare adds a suffix when the name is taken |
    | `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true`, so rate limits use the client address from `X-Forwarded-For` instead of the load balancer's |
    | `ADMIN_USER_ID` | Set after registering the administrator account |
    | AI variables | As in `.env.example`; blank keys keep providers offline. Keep `AI_MAX_USER_REQUESTS_PER_DAY` and `AI_MAX_GLOBAL_REQUESTS_PER_DAY` low on a public site |
