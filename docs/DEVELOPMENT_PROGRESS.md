@@ -167,3 +167,10 @@ Outstanding:
 - Not yet done on real services: provisioning, the TLS `VerifyFull` connection to Neon, Neon suspend and resume, the Northflank build and memory headroom on a 512 MB plan, Pages build with `VITE_API_ORIGIN`, CORS and `X-Forwarded-For` handling.
 - Bearer-token keys are still stored in the container, so each redeploy signs users out.
 - Playwright was not rerun.
+
+## CI image source, 2026-12-17
+
+- **Cause.** Both `QM-6` runs on 2026-12-16 stopped at "Initialize containers": Docker Hub answered the pull of the public `pgvector/pgvector:pg17` image with "authentication required - incorrect username or password". The workflow configures no registry credentials, and the same workflow passed on 2026-12-13. No project step ran. Why Docker Hub refused the pulls is not known.
+- **Change.** `ci.yml` pulls the image from `mirror.gcr.io`, which needs no login. `docker-compose.yml` is unchanged.
+- **Verification.** Anonymous manifest requests to both registries returned 200 with the same digest, `sha256:5b07d56d…0739061`.
+- **Outstanding.** The CI run must be confirmed on GitHub after the push.
